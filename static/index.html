@@ -250,7 +250,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/FiraCode-Regular.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/FiraCode-SemiBold.woff2">
   <link rel="stylesheet" href="/static/css/00-tokens.css?v=pigeon2">
-  <link rel="stylesheet" href="/static/css/01-agent-chat.css?v=pigeon2">
+  <link rel="stylesheet" href="/static/css/01-agent-chat.css?v=pigeon-phase1b-1">
   <link rel="stylesheet" href="/static/css/02-compare.css?v=pigeon2">
   <link rel="stylesheet" href="/static/css/03-agent-chat.css?v=pigeon2">
   <link rel="stylesheet" href="/static/css/04-memory.css?v=pigeon2">
@@ -274,12 +274,13 @@
   <link rel="stylesheet" href="/static/css/documents-gallery-editor.css?v=pigeon2">
   <link rel="stylesheet" href="/static/css/email-calendar-notes-tasks.css?v=pigeon2">
   <link rel="stylesheet" href="/static/css/cookbook-research-memory-settings.css?v=pigeon2">
-  <link rel="modulepreload" href="/static/app.js?v=pigeon2">
-<link rel="modulepreload" href="/static/js/chat.js?v=20260917toolttft1">
+  <link rel="modulepreload" href="/static/app.js?v=pigeon-phase1b-1">
+<link rel="modulepreload" href="/static/js/chat.js?v=pigeon-phase1b-1">
   <link rel="modulepreload" href="/static/js/ui.js?v=20260916largetoolscroll1">
   <link rel="modulepreload" href="/static/js/sessions.js">
   <link rel="modulepreload" href="/static/js/markdown.js">
-  <link rel="stylesheet" href="/static/css/pigeon.css?v=pigeon2">
+  <link rel="stylesheet" href="/static/css/pigeon.css?v=pigeon-phase1b-1">
+  <link rel="stylesheet" href="/static/css/pigeon-runs.css?v=pigeon-runs-1f">
 </head>
 <body>
   <!-- Loading overlay — hides all flashing until app is ready -->
@@ -771,6 +772,7 @@
     <button class="icon-rail-btn" id="rail-notes" title="Notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8 17.5 15.5 10l2.5 2.5L10.5 20H8z"/></svg></button>
     <button class="icon-rail-btn" id="rail-skills" title="Skills"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>
     <button class="icon-rail-btn" id="rail-tasks" title="Tasks"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg></button>
+    <button type="button" class="icon-rail-btn" id="rail-runs" title="Runs" aria-label="Runs" aria-pressed="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h6M4 19h6m4-10 6 6-6 5V9Z"/></svg></button>
     <button class="icon-rail-btn" id="rail-theme" title="Theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 0 20 5 5 0 0 0 5-5 3 3 0 0 0-3-3h-2a3 3 0 0 1-3-3 5 5 0 0 1 5-5"/></svg></button>
     <div style="flex:1"></div>
     <!-- Static: bottom -->
@@ -973,6 +975,10 @@
           <span id="assistant-notif-dot" class="sidebar-notif-dot" style="display:none"></span>
         </div>
 
+        <button type="button" class="list-item" id="tool-runs-btn" aria-pressed="false">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h6M4 19h6m4-10 6 6-6 5V9Z"/></svg>
+          <span class="grow">Runs</span>
+        </button>
         <div class="list-item" id="tool-theme-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -1001,6 +1007,7 @@
   </nav>
 
   <main class="chat-container welcome-active" id="chat-container" aria-label="Chat area" aria-busy="false">
+    <section id="pigeon-runs" aria-label="Runs workspace" hidden></section>
     <!-- Persistent page heading for assistive tech. Visually hidden so it
          never affects layout, but always present inside the main landmark
          (the sidebar that shows the visible brand is hidden off-canvas on
@@ -1222,6 +1229,7 @@
           </button>
         </div>
         <div class="chat-input-right">
+          <button type="button" class="composer-plan-btn" id="plan-toggle-btn" aria-pressed="false">Plan</button>
           <!-- Agent / Chat mode toggle -->
           <div class="mode-toggle">
             <button type="button" class="mode-toggle-btn active" id="mode-agent-btn" aria-pressed="true">Agent</button>
@@ -2664,10 +2672,10 @@
 <script type="module" src="/static/js/tts-ai.js"></script>
 <script type="module" src="/static/js/document.js?v=20260916docctx2"></script>
 <script type="module" src="/static/js/gallery.js?v=20260910promptcopy1"></script>
-<script type="module" src="/static/js/chatRenderer.js?v=20260914metricssummary1"></script>
+<script type="module" src="/static/js/chatRenderer.js?v=pigeon-phase1b-1"></script>
 <script type="module" src="/static/js/codeRunner.js?v=20260831richtexttools91"></script>
 <script type="module" src="/static/js/chatStream.js?v=20260914pdfstrip1"></script>
-<script type="module" src="/static/js/chat.js?v=20260917toolttft1"></script>
+<script type="module" src="/static/js/chat.js?v=pigeon-phase1b-1"></script>
 <script type="module" src="/static/js/cookbook.js"></script>
 <script src="/static/js/cookbookSchedule.js"></script>
 <script type="module" src="/static/js/search-chat.js"></script>
@@ -2675,9 +2683,10 @@
 <script type="module" src="/static/js/censor.js"></script>
 <script type="module" src="/static/js/settings.js?v=20260912writingstyle3"></script>
 <script type="module" src="/static/js/assistant.js?v=20260912firefoxjscleanup1"></script>
-<script type="module" src="/static/app.js?v=pigeon2"></script>  <!-- app.js must be LAST -->
+<script type="module" src="/static/js/runs/workspace.js?v=pigeon-runs-1f"></script>
+<script type="module" src="/static/app.js?v=pigeon-phase1b-1"></script>  <!-- app.js must be LAST -->
   <script type="module" src="/static/js/init.js?v=20260829chatstyle12"></script>
 <script type="module" src="/static/js/a11y.js"></script>
-<script nonce="{{CSP_NONCE}}">if('serviceWorker' in navigator){navigator.serviceWorker.register('/static/sw.js?v=pigeon4').catch(()=>{});}</script>
+<script nonce="{{CSP_NONCE}}">if('serviceWorker' in navigator){navigator.serviceWorker.register('/static/sw.js?v=pigeon-phase1-port').catch(()=>{});}</script>
 </body>
 </html>

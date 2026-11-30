@@ -8,7 +8,7 @@
 import Storage from './storage.js';
 import uiModule from './ui.js?v=20260916largetoolscroll1';
 import sessionModule from './sessions.js';
-import chatRenderer, { renderToolIcon } from './chatRenderer.js?v=20260914metricssummary1';
+import chatRenderer, { renderToolIcon, toolDisplayOutcome } from './chatRenderer.js?v=pigeon-phase1b-1';
 import chatStream from './chatStream.js?v=20260914pdfstrip1';
 import { addAITTSButton } from './tts-ai.js';
 import markdownModule from './markdown.js';
@@ -1941,7 +1941,6 @@ import { invalidateSettings } from './appConfig.js';
         const mode = currentSetupMode;
         slashCommands.clearSetupMode(mode === 'endpoint-provider' || mode === 'endpoint-key-for-provider');
         el('message').value = '';
-        if (window._syncModelPickerAutohide) window._syncModelPickerAutohide();
         if (uiModule.autoResize) uiModule.autoResize(el('message'));
         if (mode === true || mode === 'endpoint') {
           handleSetupInput(rawMsg);
@@ -1967,7 +1966,6 @@ import { invalidateSettings } from './appConfig.js';
       const handled = await handleSlashCommand(msg.trim());
       if (handled) {
         el('message').value = '';
-        if (window._syncModelPickerAutohide) window._syncModelPickerAutohide();
         if (uiModule.autoResize) uiModule.autoResize(el('message'));
         _releaseSendFlag();
         return;
@@ -4835,7 +4833,8 @@ import { invalidateSettings } from './appConfig.js';
                     clearInterval(currentToolBubble._elapsedTicker);
                     currentToolBubble._elapsedTicker = null;
                   }
-                  const ok = (json.exit_code === 0 || json.exit_code == null);
+                  const outcome = toolDisplayOutcome(json);
+                  const ok = outcome.tone === 'done';
                   const cmd = json.command || '';
                   let outHtml = '';
                   if (!_suppressRawToolOutput(json.tool, ok) && json.output && json.output.trim()) {
@@ -4881,8 +4880,8 @@ import { invalidateSettings } from './appConfig.js';
                     outHtml = _privateBrowserPreviewHtml(cmd, json.screenshot) + outHtml;
                   }
 	                  const _wasOpen = currentToolBubble.classList.contains('open') || browserTool;
-                  currentToolBubble.className = 'agent-thread-node' + (ok ? '' : ' error') + (_wasOpen ? ' open' : '') + (browserTool ? ' browser-preview-node' : '');
-                  currentToolBubble.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${ok ? '\u2713' : '\u2717'}</span>${toolIcon2}<span class="agent-thread-tool">${esc(toolInfo2.label || json.tool)}</span>${toolHeaderAction2}<span class="agent-thread-status">${ok ? 'done' : 'failed'}</span><span class="agent-thread-chevron" aria-hidden="true"></span></div><div class="agent-thread-content">${cmdHtml2}${outHtml}${diffHtml}</div>`;
+                  currentToolBubble.className = 'agent-thread-node' + (outcome.tone === 'error' ? ' error' : '') + (_wasOpen ? ' open' : '') + (browserTool ? ' browser-preview-node' : '');
+                  currentToolBubble.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${outcome.icon}</span>${toolIcon2}<span class="agent-thread-tool">${esc(toolInfo2.label || json.tool)}</span>${toolHeaderAction2}<span class="agent-thread-status" data-outcome="${outcome.tone}">${outcome.label}</span><span class="agent-thread-chevron" aria-hidden="true"></span></div><div class="agent-thread-content">${cmdHtml2}${outHtml}${diffHtml}</div>`;
                   // Reset so thinking spinner between tools says "Thinking" not the old tool's label
                   _lastToolName = '';
                   uiModule.scrollHistory();
@@ -6393,16 +6392,16 @@ import { invalidateSettings } from './appConfig.js';
 
     const finishReplayTool = (json) => {
       if (!currentToolBubble) return;
-      const ok = json.exit_code === 0 || json.exit_code == null;
+      const outcome = toolDisplayOutcome(json);
       const command = String(json.command || json.args || '');
       const output = String(json.output || '');
       const label = String(json.label || json.tool || 'Tool');
       const icon = renderToolIcon(json.tool || '', command, json) || '';
-      currentToolBubble.className = 'agent-thread-node' + (ok ? '' : ' error');
+      currentToolBubble.className = 'agent-thread-node' + (outcome.tone === 'error' ? ' error' : '');
       currentToolBubble.innerHTML = '<div class="agent-thread-dot"></div><div class="agent-thread-header">' +
-        '<span class="agent-thread-icon">' + (ok ? '✓' : '✗') + '</span>' + icon +
+        '<span class="agent-thread-icon">' + outcome.icon + '</span>' + icon +
         '<span class="agent-thread-tool">' + uiModule.esc(label) + '</span>' +
-        '<span class="agent-thread-status">' + (ok ? 'done' : 'failed') + '</span>' +
+        '<span class="agent-thread-status" data-outcome="' + outcome.tone + '">' + outcome.label + '</span>' +
         '<span class="agent-thread-chevron" aria-hidden="true"></span></div>' +
         '<div class="agent-thread-content">' +
         (command ? '<pre class="agent-thread-cmd">' + uiModule.esc(command) + '</pre>' : '') +

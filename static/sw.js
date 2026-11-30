@@ -7,7 +7,7 @@
 //   - Other static assets (images/fonts/libs): cache-first with bg refresh.
 //   - API / non-GET: never cached.
 // Bump CACHE_NAME whenever the precache list or SW logic changes.
-const CACHE_NAME = 'pigeon-v7';
+const CACHE_NAME = 'pigeon-v8-phase1';
 
 // KaTeX resolves these from its own stylesheet, so caching the CSS without them
 // gives offline math fallback glyphs instead of proper typesetting.
@@ -38,16 +38,19 @@ const KATEX_FONTS = [
 // Both are fetched at install time, in the background. Entries must match the
 // exact URL the browser requests, query string included.
 const PRECACHE = [
+  '/static/css/pigeon-runs.css?v=pigeon-runs-1f',
+  '/static/js/runs/workspace.js?v=pigeon-runs-1f',
+  '/static/js/runs/contract.js?v=pigeon-runs-1f',
   '/static/fonts/Inter-Regular.woff2',
   '/static/fonts/Inter-Medium.woff2',
   '/static/fonts/Inter-SemiBold.woff2',
   '/static/js/color/contrast.js',
-  '/static/css/pigeon.css?v=pigeon2',
+  '/static/css/pigeon.css?v=pigeon-phase1b-1',
   '/static/branding/pigeon-bird.png',
   '/static/icons/icon-32.png',
   '/',
   '/static/css/00-tokens.css?v=pigeon2',
-  '/static/css/01-agent-chat.css?v=pigeon2',
+  '/static/css/01-agent-chat.css?v=pigeon-phase1b-1',
   '/static/css/02-compare.css?v=pigeon2',
   '/static/css/03-agent-chat.css?v=pigeon2',
   '/static/css/04-memory.css?v=pigeon2',
@@ -67,7 +70,7 @@ const PRECACHE = [
   '/static/css/documents-gallery-editor.css?v=pigeon2',
   '/static/css/email-calendar-notes-tasks.css?v=pigeon2',
   '/static/css/cookbook-research-memory-settings.css?v=pigeon2',
-  '/static/app.js?v=pigeon2',
+  '/static/app.js?v=pigeon-phase1b-1',
   '/static/js/storage.js',
   '/static/js/appConfig.js',
   '/static/js/ui.js?v=20260916largetoolscroll1',
@@ -91,10 +94,10 @@ const PRECACHE = [
   '/static/js/documentLibrary.js',
   '/static/js/utcTimestamp.js',
   '/static/js/gallery.js?v=20260910promptcopy1',
-  '/static/js/chatRenderer.js?v=20260914metricssummary1',
+  '/static/js/chatRenderer.js?v=pigeon-phase1b-1',
   '/static/js/codeRunner.js?v=20260831richtexttools91',
   '/static/js/chatStream.js?v=20260914pdfstrip1',
-  '/static/js/chat.js?v=20260917toolttft1',
+  '/static/js/chat.js?v=pigeon-phase1b-1',
   '/static/js/cookbook.js',
   '/static/js/search-chat.js',
   '/static/js/compare/index.js?v=20260909mobilepaneaddscroll1',

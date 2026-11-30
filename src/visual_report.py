@@ -2433,38 +2433,23 @@ _GENERIC_HEADINGS = {
     "report", "deep research report", "research",
     "executive summary", "summary", "tl;dr",
     "introduction", "overview", "abstract",
-    "findings", "key findings", "results",
+    "findings", "key findings", "results", "evidence", "sources", "limits", "limitations",
     "conclusion", "conclusions", "table of contents",
 }
 
 
 def _extract_report_title(markdown_text: str, fallback: str):
-    """Pull a real title from the report's first heading rather than reusing
-    the raw user query. Returns (title, markdown_with_title_stripped).
-
-    Falls back to the query when no heading is present. Skips generic
-    placeholders ("Executive Summary", "Introduction", etc.) and tries the
-    next heading. If the chosen title was the report's own top heading, that
-    heading is removed from the markdown so it doesn't duplicate the hero h1.
-    """
+    """Use a leading Markdown H1 as the title and retain sections as written."""
     if not markdown_text:
         return fallback, markdown_text
 
-    # Walk through headings (h1 first, then h2 anywhere) and use the first
-    # non-generic one. Track the chosen match so we can strip it from the body.
-    candidates = []
-    for level, pattern in ((1, r'^# +(.+?)\s*$'), (2, r'^## +(.+?)\s*$')):
-        for m in re.finditer(pattern, markdown_text, re.MULTILINE):
-            cand = m.group(1).strip().rstrip('#').strip()
-            if cand and cand.lower() not in _GENERIC_HEADINGS:
-                candidates.append((level, m, cand))
-
-    # Prefer h1 over h2; among same-level, prefer the earliest.
-    candidates.sort(key=lambda t: (t[0], t[1].start()))
-    if candidates:
-        _level, match, title = candidates[0]
-        stripped = markdown_text[:match.start()] + markdown_text[match.end():]
-        return title, stripped.lstrip()
+    leading = markdown_text.lstrip("\r\n")
+    first_line, _, remainder = leading.partition("\n")
+    heading = re.fullmatch(r" {0,3}#[ \t]+(.+?)[ \t]*(?:[ \t]+#+[ \t]*)?\r?", first_line)
+    if heading:
+        title = heading.group(1).strip()
+        if title and title.casefold() not in _GENERIC_HEADINGS:
+            return title, remainder.lstrip()
     return fallback, markdown_text
 
 

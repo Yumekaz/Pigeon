@@ -1,7 +1,7 @@
 // compare/stream.js — SSE streaming to panes
 import state from './state.js';
 import { addFinishBadge } from './vote.js?v=20260828resendcaldrag1';
-import { getModelCost, renderAskUserCard, safeDisplayImageSrc } from '../chatRenderer.js?v=20260914metricssummary1';
+import { getModelCost, renderAskUserCard, safeDisplayImageSrc, toolDisplayOutcome } from '../chatRenderer.js?v=pigeon-phase1b-1';
 import markdownModule from '../markdown.js';
 import spinnerModule from '../spinner.js';
 import uiModule from '../ui.js?v=20260916largetoolscroll1';
@@ -650,7 +650,7 @@ async function streamToPane(paneIdx, sessionId, message, aiMsgEl, opts) {
             } else if (currentToolBlock) {
               // Stop wave animation
               if (currentToolBlock._waveInterval) { clearInterval(currentToolBlock._waveInterval); currentToolBlock._waveInterval = null; }
-              const ok = (json.exit_code === 0 || json.exit_code == null);
+              const outcome = toolDisplayOutcome(json);
               const cmd = json.command || '';
               const _toolLabels2 = { bash: 'Terminal', python: 'Python', web_search: 'Web Search', read_file: 'Read File', write_file: 'Write File' };
               const tLabel = _toolLabels2[(json.tool || '').toLowerCase()] || json.tool || '';
@@ -659,10 +659,10 @@ async function streamToPane(paneIdx, sessionId, message, aiMsgEl, opts) {
                 outHtml = `<details class="agent-tool-output"><summary>Output</summary><pre>${escapeHtml(json.output)}</pre></details>`;
               }
               const cmdHtml = cmd ? `<pre class="agent-thread-cmd">${escapeHtml(cmd)}</pre>` : '';
-              currentToolBlock.className = 'agent-thread-node' + (ok ? '' : ' error');
+              currentToolBlock.className = 'agent-thread-node' + (outcome.tone === 'error' ? ' error' : '');
               // The chevron is drawn by CSS; leaving a literal ▶ here created
               // two arrows in the completed tool rows.
-              currentToolBlock.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${ok ? '\u2713' : '\u2717'}</span><span class="agent-thread-tool">${escapeHtml(tLabel)}</span><span class="agent-thread-status">${ok ? 'done' : 'failed'}</span><span class="agent-thread-chevron"></span></div><div class="agent-thread-content">${cmdHtml}${outHtml}</div>`;
+              currentToolBlock.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${outcome.icon}</span><span class="agent-thread-tool">${escapeHtml(tLabel)}</span><span class="agent-thread-status" data-outcome="${outcome.tone}">${outcome.label}</span><span class="agent-thread-chevron"></span></div><div class="agent-thread-content">${cmdHtml}${outHtml}</div>`;
               currentToolBlock.querySelector('.agent-thread-header').addEventListener('click', () => currentToolBlock.classList.toggle('open'));
               currentToolBlock = null;
               // Reset text element so next deltas create a fresh container

@@ -3024,6 +3024,79 @@ document.addEventListener('keydown', _handleAskUserShortcut);
  * same UI can be used both for a live SSE event and for a persisted tool event
  * after a session reload.
  */
+// A decision request is distinct from the outcome of running the tool.
+export function toolDisplayOutcome(event) {
+  if (event.ask_user?.kind === 'tool_approval' || event.approval_required) {
+    const decision = event.ask_user?.resolved;
+    if (decision === 'deny') return { label: 'Denied', icon: '−', tone: 'blocked' };
+    if (decision) return { label: 'Approval recorded', icon: '·', tone: 'pending' };
+    return { label: 'Awaiting approval', icon: '…', tone: 'pending' };
+  }
+  if (event.blocked) return { label: 'Blocked', icon: '−', tone: 'blocked' };
+  if (event.exit_code === 0 || event.exit_code == null) return { label: 'done', icon: '✓', tone: 'done' };
+  return { label: 'failed', icon: '✗', tone: 'error' };
+}
+
+const APPROVAL_EFFECT_LABELS = {
+  read_private: 'Read private data',
+  write_private: 'Change private data',
+  read_workspace: 'Read workspace files',
+  write_workspace: 'Change workspace files',
+  read_public: 'Read public information',
+  execute_code: 'Run code',
+  brokered_network_read: 'Read from the network',
+  network_egress: 'Send data over the network',
+  external_side_effect: 'Change data in an external service',
+  ui_side_effect: 'Change the application interface',
+  admin_change: 'Change administration settings',
+  destructive: 'Delete or overwrite data',
+  user_interaction: 'Ask for user input',
+};
+
+function appendApprovalDetails(card, action) {
+  let args = {};
+  try { args = JSON.parse(action.content) || {}; } catch {}
+  const toolName = String(action.tool || 'tool action').replace(/^manage_/, '').replace(/_/g, ' ');
+  const title = _toolDisplayInfo(action.tool, '').label || toolName[0].toUpperCase() + toolName.slice(1);
+  const operation = typeof args.action === 'string' ? args.action.replace(/_/g, ' ') : '';
+  const target = [args.path, args.file_path, args.url, args.title, args.name, args.note_id,
+    args.id, action.document_id, args.query, action.workspace].find(x => typeof x === 'string' && x.trim());
+  const effects = Array.isArray(action.effects) ? action.effects : [];
+  const consequence = effects.map(effect => Object.hasOwn(APPROVAL_EFFECT_LABELS, effect)
+    ? APPROVAL_EFFECT_LABELS[effect] : String(effect).replace(/_/g, ' ')).join(', ');
+  const summary = document.createElement('dl');
+  summary.className = 'tool-approval-summary';
+  for (const [label, value] of [
+    ['Proposed action', operation ? title + ' · ' + operation : title],
+    ['Target', target || 'See technical details'],
+    ['Consequences', consequence || 'See technical details'],
+  ]) {
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const description = document.createElement('dd');
+    description.textContent = value;
+    summary.append(term, description);
+  }
+  card.appendChild(summary);
+
+  const disclosure = document.createElement('details');
+  disclosure.className = 'tool-approval-details';
+  const heading = document.createElement('summary');
+  heading.textContent = 'Technical details';
+  const text = document.createElement('pre');
+  text.textContent = [
+    action.tool,
+    action.content,
+    effects.length ? 'Effects: ' + effects.join(', ') : '',
+    action.workspace ? 'Workspace: ' + action.workspace : '',
+    action.document_id ? 'Document: ' + action.document_id : '',
+    action.document_version != null ? 'Document version: ' + action.document_version : '',
+    action.digest ? 'Approval fingerprint: ' + action.digest : '',
+  ].filter(Boolean).join('\n');
+  disclosure.append(heading, text);
+  card.appendChild(disclosure);
+}
+
 export function renderAskUserCard(payload, options) {
   const aq = payload || {};
   if (aq.resolved) return null;
@@ -3053,25 +3126,16 @@ export function renderAskUserCard(payload, options) {
   card.appendChild(question);
   card.setAttribute('aria-labelledby', question.id);
 
-  if (isToolApproval && aq.action) {
-    const action = document.createElement('div');
-    action.className = 'ask-user-option-desc';
-    const effects = Array.isArray(aq.action.effects) ? aq.action.effects.join(', ') : '';
-    action.textContent = [
-      aq.action.tool || 'tool',
-      aq.action.content || '',
-      effects ? `Effects: ${effects}` : '',
-      aq.action.workspace ? `Workspace: ${aq.action.workspace}` : '',
-      aq.action.document_id ? `Document: ${aq.action.document_id}` : '',
-      aq.action.document_version != null ? `Document version: ${aq.action.document_version}` : '',
-      aq.action.digest ? `Approval fingerprint: ${aq.action.digest}` : '',
-    ].filter(Boolean).join('\n');
-    action.style.whiteSpace = 'pre-wrap';
-    card.appendChild(action);
-  }
+  if (isToolApproval && aq.action) appendApprovalDetails(card, aq.action);
 
   const list = document.createElement('div');
   list.className = 'ask-user-options';
+  if (isToolApproval) {
+    const scope = document.createElement('div');
+    scope.className = 'tool-approval-scope';
+    scope.textContent = 'Approval scope';
+    card.appendChild(scope);
+  }
   card.appendChild(list);
 
   const send = (text) => {
@@ -3100,6 +3164,7 @@ export function renderAskUserCard(payload, options) {
     const description = (opt && opt.description) ? String(opt.description) : '';
     const row = document.createElement(multi ? 'label' : 'button');
     row.className = 'ask-user-option';
+    if (isToolApproval && opt.value === 'deny') row.classList.add('tool-approval-deny');
     if (multi) {
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -3387,7 +3452,8 @@ export function addMessage(role, content, modelName, metadata) {
           }
           for (const ev of roundTools) {
             if (ev.ask_user && !ev.ask_user.resolved) pendingAskUser = ev.ask_user;
-            const ok = (ev.exit_code === 0 || ev.exit_code == null);
+            const outcome = toolDisplayOutcome(ev);
+            const ok = outcome.tone === 'done';
             let outHtml = '';
             if (!_suppressRawToolOutput(ev.tool, ok) && ev.output && ev.output.trim()) {
               outHtml = `<details class="agent-tool-output"><summary>Output</summary><pre>${esc(ev.output)}</pre></details>`;
@@ -3424,14 +3490,14 @@ export function addMessage(role, content, modelName, metadata) {
             }
             const node = document.createElement('div');
             const browserTool = _isPrivateBrowserTool(ev.tool);
-            node.className = 'agent-thread-node' + (ok ? '' : ' error') + (browserTool ? ' open browser-preview-node' : '');
+            node.className = 'agent-thread-node' + (outcome.tone === 'error' ? ' error' : '') + (browserTool ? ' open browser-preview-node' : '');
             // Hide raw JSON for high-level app tools and diffs; show the same
             // compact command summary that live streaming uses.
             const evToolInfo = _toolDisplayInfo(ev.tool, ev.command, ev);
             const evHeaderAction = evToolInfo.headerActionHtml || '';
             const evToolIcon = renderToolIcon(ev.tool, ev.command, ev);
             const evCmdHtml = browserTool ? '' : (evToolInfo.commandHtml || ((ev.command && !(ev.diff && ev.diff.text)) ? `<pre class="agent-thread-cmd">${esc(ev.command)}</pre>` : ''));
-            node.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${ok ? '\u2713' : '\u2717'}</span>${evToolIcon}<span class="agent-thread-tool">${esc(evToolInfo.label || ev.tool)}</span>${evHeaderAction}<span class="agent-thread-status">${ok ? 'done' : 'failed'}</span><span class="agent-thread-chevron" aria-hidden="true"></span></div><div class="agent-thread-content">${evCmdHtml}${outHtml}${evDiffHtml}</div>`;
+            node.innerHTML = `<div class="agent-thread-dot"></div><div class="agent-thread-header"><span class="agent-thread-icon">${outcome.icon}</span>${evToolIcon}<span class="agent-thread-tool">${esc(evToolInfo.label || ev.tool)}</span>${evHeaderAction}<span class="agent-thread-status" data-outcome="${outcome.tone}">${outcome.label}</span><span class="agent-thread-chevron" aria-hidden="true"></span></div><div class="agent-thread-content">${evCmdHtml}${outHtml}${evDiffHtml}</div>`;
             // Click handling is delegated globally \u2014 see chat.js init.
             threadWrap.appendChild(node);
           }

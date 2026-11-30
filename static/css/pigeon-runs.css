@@ -1,0 +1,101 @@
+
+#pigeon-runs[hidden]{display:none!important}
+.chat-container.pr-open>:not(#pigeon-runs){display:none!important}
+#tool-runs-btn{background:none;color:var(--fg);text-align:left;width:100%;font-family:inherit;border:0}
+#tool-runs-btn[aria-pressed=true],#rail-runs[aria-pressed=true]{background:color-mix(in srgb,var(--fg) 9%,transparent)}
+#pigeon-runs{--pr-line:color-mix(in srgb,var(--fg) 18%,transparent);--pr-muted:color-mix(in srgb,var(--fg) 80%,var(--bg));
+ --pr-amber:color-mix(in srgb,var(--fg) 56%,#d08b27);--pr-green:color-mix(in srgb,var(--fg) 58%,#3aad70);--pr-blue:color-mix(in srgb,var(--fg) 58%,#598bee);--pr-red:color-mix(in srgb,var(--fg) 54%,#e34655);--pr-surface:color-mix(in srgb,var(--panel) 65%,var(--bg));--pr-primary:var(--red,#fb2835);
+ color:var(--fg);background:var(--bg);position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;padding:20px 24px 34px;text-align:left;line-height:1.5}
+#pigeon-runs :is(h1,h2,h3,p,dl,dd){margin:0}
+#pigeon-runs h1{font-size:30px;letter-spacing:-.035em}
+#pigeon-runs h2{font-size:22px;letter-spacing:-.02em;overflow-wrap:anywhere}
+#pigeon-runs h3{font-size:13px;margin-bottom:6px}
+#pigeon-runs h1:focus,#pigeon-runs h2:focus{outline:none}
+#pigeon-runs :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#pigeon-runs button{cursor:pointer;font-family:inherit}
+#pigeon-runs .pr-fixture{font-size:11px;color:var(--pr-muted);padding:6px 8px;border:1px solid var(--pr-line);border-radius:6px;margin-bottom:13px}
+#pigeon-runs .pr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+#pigeon-runs .pr-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#pigeon-runs .pr-button{background:transparent;color:var(--fg);min-height:37px;border:1px solid var(--pr-line);padding:0 9px;border-radius:7px;font-size:12px;white-space:nowrap;line-height:1.2}
+#pigeon-runs .pr-button:hover,#pigeon-runs .pr-button[aria-pressed=true]{background:var(--pr-surface)}
+#pigeon-runs .pr-button.primary{background:var(--pr-primary);border-color:var(--pr-primary);color:#19070b;font-weight:700}
+#pigeon-runs .pr-attention,#pigeon-runs .pr-button.attention{color:var(--pr-amber)}
+#pigeon-runs .pr-tools{display:flex;align-items:center;gap:7px;padding-bottom:12px;border-bottom:1px solid var(--pr-line)}
+#pigeon-runs .pr-filters{flex:1;display:flex;gap:1px}
+#pigeon-runs .pr-filters button{border-color:transparent}
+#pigeon-runs .pr-filters button[aria-pressed=true]{border-color:var(--pr-line)}
+#pigeon-runs #pr-filter{display:none}
+#pigeon-runs :is(input[type=search],select,textarea){background:var(--pr-surface);border:1px solid var(--border);border-radius:7px;color:var(--fg);font-family:inherit;padding:7px;min-height:37px}
+#pigeon-runs :is(input,textarea)::placeholder{color:var(--pr-muted);opacity:1}
+#pigeon-runs #pr-search{width:min(200px,52%)}
+#pigeon-runs .pr-scenarios{position:relative}
+#pigeon-runs .pr-scenarios>summary{cursor:pointer;padding:8px}
+#pigeon-runs .pr-scenarios>div{position:absolute;right:0;z-index:2;display:grid;background:var(--panel);border:1px solid var(--border);padding:6px;gap:4px;border-radius:8px}
+#pigeon-runs .pr-split,#pigeon-runs .pr-inbox{display:grid;grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);gap:15px}
+#pigeon-runs .pr-inbox{margin-top:10px}
+#pigeon-runs .pr-list h2{font-size:11px;margin:15px 4px 6px}
+#pigeon-runs .pr-row{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;gap:8px;min-height:61px;padding:8px;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--pr-line)}
+#pigeon-runs .pr-row>span{min-width:0;overflow-wrap:anywhere}
+#pigeon-runs .pr-row small{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--pr-muted);margin-top:4px;font-size:11px}
+#pigeon-runs .pr-row:hover,#pigeon-runs .pr-row[aria-current]{background:var(--pr-surface);border-radius:7px}
+#pigeon-runs .pr-row[aria-current]{box-shadow:inset 2px 0 var(--pr-primary)}
+#pigeon-runs .pr-row[aria-current]:has(.needsApproval,.interrupted){box-shadow:inset 2px 0 var(--pr-amber)}
+#pigeon-runs time{font-size:11px;color:var(--pr-muted);white-space:nowrap}
+#pigeon-runs .pr-badge{font-size:11px;font-weight:600;white-space:nowrap}
+#pigeon-runs .pr-badge:is(.needsApproval,.interrupted){color:var(--pr-amber)}
+#pigeon-runs .pr-badge:is(.active,.stopping){color:var(--pr-blue)}
+#pigeon-runs .pr-badge.failed,#pigeon-runs .pr-error{color:var(--pr-red)}
+#pigeon-runs .pr-badge.verified,#pigeon-runs .pr-brief.verified h3{color:var(--pr-green)}
+#pigeon-runs .pr-detail,#pigeon-runs .pr-proposal{padding:16px 0 0 15px;border-left:1px solid var(--pr-line);min-width:0}
+#pigeon-runs .pr-detail-meta{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+#pigeon-runs .pr-section{margin:13px 0}
+#pigeon-runs .pr-brief{background:var(--pr-surface);border:1px solid var(--pr-line);border-radius:8px;padding:11px;margin:11px 0;overflow-wrap:anywhere}
+#pigeon-runs .pr-brief:is(.needsApproval,.uncertain){border-color:color-mix(in srgb,var(--pr-amber) 55%,var(--pr-line))}
+#pigeon-runs .pr-brief.verified{border-color:color-mix(in srgb,var(--pr-green) 45%,var(--pr-line))}
+#pigeon-runs .pr-brief button{margin-top:9px}
+#pigeon-runs .pr-facts{display:grid;gap:7px;font-size:12px}
+#pigeon-runs .pr-facts div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:7px}
+#pigeon-runs .pr-facts :is(dt,dd){overflow-wrap:anywhere}
+#pigeon-runs :is(.pr-facts dt,.pr-muted){color:var(--pr-muted)}
+#pigeon-runs .pr-muted{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#pigeon-runs .pr-tabs{display:flex;gap:10px;margin:11px 0;border-bottom:1px solid var(--pr-line)}
+#pigeon-runs .pr-tabs button{border:0;border-radius:0;min-height:39px;padding:0 3px}
+#pigeon-runs .pr-tabs button[aria-current]{border-bottom:2px solid var(--pr-primary);font-weight:600}
+#pigeon-runs .pr-reference{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;background:var(--pr-surface);border:1px solid var(--pr-line);border-radius:7px;color:var(--fg);padding:7px 10px;width:100%;margin:6px 0;overflow-wrap:anywhere}
+#pigeon-runs .pr-reference small{display:block;color:var(--pr-muted);font-size:11px}
+#pigeon-runs .pr-proposal .pr-facts{padding:10px 0;margin:10px 0;border-block:1px solid var(--pr-line)}
+#pigeon-runs .pr-proposal h2{margin:8px 0}
+#pigeon-runs .pr-technical{font-size:12px;margin:8px 0}
+#pigeon-runs .pr-technical summary{cursor:pointer;padding:7px 0}
+#pigeon-runs .pr-technical pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#pigeon-runs .pr-decision{justify-content:flex-end;margin-top:11px}
+#pigeon-runs .pr-events{margin:0;padding:0;list-style:none}
+#pigeon-runs .pr-events li{display:grid;grid-template-columns:42px minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--pr-line);gap:7px}
+#pigeon-runs .pr-events strong{font-size:13px}
+#pigeon-runs .pr-state{max-width:520px;text-align:center;padding:34px 10px;margin:auto}
+#pigeon-runs .pr-state .pr-button{margin-top:10px}
+#pigeon-runs .pr-create{max-width:680px;margin:0 auto}
+#pigeon-runs .pr-create h1{margin:8px 0}
+#pigeon-runs .pr-create form{background:var(--pr-surface);border:1px solid var(--pr-line);border-radius:9px;padding:12px}
+#pigeon-runs .pr-create label{display:block;font-weight:600;font-size:13px;margin:12px 0 5px}
+#pigeon-runs .pr-create :is(textarea,select){width:100%;font-size:16px}
+#pigeon-runs .pr-create textarea{min-height:145px;resize:vertical}
+#pigeon-runs .pr-small-back{display:none}
+@media(max-width:1079px){
+ #pigeon-runs :is(.pr-split,.pr-inbox){display:block}
+ #pigeon-runs .pr-split:not(.pr-detail-open) .pr-detail,#pigeon-runs .pr-detail-open .pr-list,
+ #pigeon-runs .pr-inbox:not(.pr-approval-open) .pr-proposal,#pigeon-runs .pr-approval-open .pr-inbox-list,
+ #pigeon-runs.pr-mobile-detail :is(.pr-head,.pr-tools){display:none}
+ #pigeon-runs :is(.pr-detail,.pr-proposal){border:0;padding-left:0}
+ #pigeon-runs .pr-small-back{display:block;margin-bottom:10px}
+}
+@media(max-width:650px){
+ #pigeon-runs{padding:12px 12px 24px}
+ #pigeon-runs h1{font-size:25px}
+ #pigeon-runs .pr-filters{display:none}
+ #pigeon-runs #pr-filter{display:inline-block;font-size:12px}
+ #pigeon-runs #pr-search{width:auto;min-width:0;flex:1;font-size:16px}
+ #pigeon-runs .pr-actions{justify-content:flex-end}
+ #pigeon-runs .pr-button{min-height:42px;padding:0 6px;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.chat-container.pr-open,#pigeon-runs *{animation:none!important;transition:none!important}}

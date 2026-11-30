@@ -2041,13 +2041,13 @@ body.bg-pattern-ascii-fireflies {
       }
       .chat-container.welcome-active:has(.input-icon-btn.expanded) #welcome-screen,
       .chat-container.welcome-active:has(.send-btn.newchat-expanded) #welcome-screen,
-      .chat-container.welcome-active:has(#model-picker-wrap:not(.picker-auto-hidden) .model-picker-menu:not(.hidden)) #welcome-screen {
+      .chat-container.welcome-active:has(#model-picker-wrap .model-picker-menu:not(.hidden)) #welcome-screen {
         opacity: 0.45;
         transform: translate(-50%, -76%) scale(0.94);
       }
       .chat-container.welcome-active:has(.input-icon-btn.expanded) #welcome-screen .welcome-tip,
       .chat-container.welcome-active:has(.send-btn.newchat-expanded) #welcome-screen .welcome-tip,
-      .chat-container.welcome-active:has(#model-picker-wrap:not(.picker-auto-hidden) .model-picker-menu:not(.hidden)) #welcome-screen .welcome-tip {
+      .chat-container.welcome-active:has(#model-picker-wrap .model-picker-menu:not(.hidden)) #welcome-screen .welcome-tip {
         opacity: 0.14;
       }
       .chat-container.welcome-active textarea#message {
@@ -2474,11 +2474,6 @@ body.bg-pattern-ascii-fireflies {
 		    .plan-mode-status[hidden] {
 		      display: none !important;
 		    }
-		    .plan-mode-status.plan-mode-status-autohide {
-		      opacity: 0;
-		      pointer-events: none;
-		      transform: translateY(-4px) scale(0.96);
-		    }
 	    .plan-mode-status-toggle {
 	      width: 26px;
 	      height: 14px;
@@ -2518,13 +2513,6 @@ body.bg-pattern-ascii-fireflies {
 	      pointer-events: none;
 	      transform: translateY(-4px) scale(0.96);
 	    }
-    .chat-input-top > .model-picker-wrap.model-picker-autohide,
-    .chat-input-top > .model-picker-wrap.picker-auto-hidden {
-      display: none !important;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(-4px) scale(0.96);
-    }
     .ghost-text-overlay {
       position: absolute;
       top: 0;
@@ -2571,15 +2559,8 @@ body.bg-pattern-ascii-fireflies {
       align-items: center;
       margin-top: 4px;
     }
-    /* Progressive shrinkage: as the chat input bar gets narrow, sacrifice
-       chrome before the typing area. First the Agent/Chat toggle drops out,
-       then the model picker — textarea + send button always stay. Container
-       queries so it responds to *bar width*, not viewport width (the bar
-       can be in a split pane). */
+    /* The composer can be narrow in either a mobile view or a split pane. */
     .chat-input-bar { container-type: inline-size; container-name: chatbar; }
-    @container chatbar (max-width: 340px) {
-      .chat-input-right .mode-toggle { display: none !important; }
-    }
     .chat-input-left {
       display: flex;
       gap: 4px;

@@ -979,7 +979,7 @@ export function updateModelPicker() {
     addressLabel = addressLabel || [endpoint.host, endpoint.hostname, endpointUrl].includes(routeName);
   } catch (_) {}
   const provider = addressLabel ? detectedProvider : routeName;
-  if (modelId && provider) displayName = `${provider} · ${displayName}`;
+  if (modelId && provider) displayName = `${displayName} · ${provider}`;
   // Keep route details and the full model ID available without putting raw
   // local addresses in the compact picker label.
   label.title = modelId ? [...new Set([modelId, routeName, endpointUrl].filter(Boolean))].join(' · ') : '';

@@ -10,7 +10,7 @@ import modelsModule from './js/models.js';
 import ragModule from './js/rag.js';
 import presetsModule from './js/presets.js?v=20260908personaname1';
 import searchModule from './js/search.js';
-import chatModule from './js/chat.js?v=20260917toolttft1';
+import chatModule from './js/chat.js?v=pigeon-phase1b-1';
 import compareModule from './js/compare/index.js?v=20260909mobilepaneaddscroll1';
 import documentModule from './js/document.js?v=20260916docctx2';
 import searchChatModule from './js/search-chat.js';
@@ -22,7 +22,7 @@ import {
   settleSessionHydration
 } from './js/startupShell.js';
 import markdownModule from './js/markdown.js';
-import chatRenderer from './js/chatRenderer.js?v=20260914metricssummary1';
+import chatRenderer from './js/chatRenderer.js?v=pigeon-phase1b-1';
 // Keep this specifier identical to every consumer (especially chat.js).
 // Different query strings create separate ES-module instances with separate
 // current-session state, so the picker can display one model while chat sends
@@ -1915,17 +1915,6 @@ function initializeEventListeners() {
     if (statusToggle) {
       statusToggle.addEventListener('click', () => setPlanMode(false));
     }
-    const msgInput = el('message');
-    if (msgInput && !msgInput._odysseusPlanTabToggle) {
-      msgInput._odysseusPlanTabToggle = true;
-      msgInput.addEventListener('keydown', (e) => {
-        if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const st = loadToggleState();
-        setPlanMode(!st.plan_mode);
-      });
-    }
     const chatBar = document.querySelector('.chat-input-bar');
     if (chatBar && !chatBar._odysseusPlanSwipeToggle) {
       chatBar._odysseusPlanSwipeToggle = true;
@@ -2440,61 +2429,16 @@ function initializeEventListeners() {
     }
   })();
 
-  // ── Auto-hide model picker when textarea area is too narrow ──
-  (function initModelPickerResponsive() {
+  // Keep the prompt text short where the composer shares space with another pane.
+  (function initComposerPlaceholder() {
     const inputTop = document.querySelector('.chat-input-top');
-    const pickerWrap = el('model-picker-wrap');
-    if (!inputTop || !pickerWrap) return;
-
-    const PLACEHOLDER_COMPACT_WIDTH = 400;
-    const PICKER_HIDE_WIDTH = 220;
-    const TOOLBAR_HIDE_WIDTH = 160;
-	    const textarea = el('message');
-	    const inputBottom = document.querySelector('.chat-input-bottom');
-	    const _isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-	    let _placeholderHintOn = false;
-
-	    function setComposerPlaceholder(width) {
-	      if (!textarea) return;
-	      if (_isMobile && _placeholderHintOn) {
-	        textarea.setAttribute('placeholder', 'Swipe to toggle plan');
-	        return;
-	      }
-	      textarea.setAttribute('placeholder', width < PLACEHOLDER_COMPACT_WIDTH ? 'Message...' : 'Message PIGEON...');
-	    }
-
-	    if (_isMobile && textarea && !textarea._odysseusPlanPlaceholderHint) {
-	      textarea._odysseusPlanPlaceholderHint = true;
-	      setInterval(() => {
-	        _placeholderHintOn = !_placeholderHintOn;
-	        setComposerPlaceholder(inputTop.clientWidth || window.innerWidth || 0);
-	      }, 5000);
-	    }
-
-		    function checkPickerOverflow() {
-		      const w = inputTop.clientWidth || window.innerWidth || 0;
-		      const hasText = !!(textarea && textarea.value && textarea.value.trim());
-		      if (_isMobile) {
-		        // Mobile has much less horizontal room: any typed text should get
-		        // the full composer row, matching plan-mode's collision behavior.
-		        pickerWrap.classList.toggle('picker-auto-hidden', hasText);
-		        setComposerPlaceholder(w);
-		        return;
-		      }
-		      // Hide model picker
-		      pickerWrap.classList.toggle('picker-auto-hidden', w < PICKER_HIDE_WIDTH);
-	      // Keep a prompt inside the composer even when the picker crowds the row.
-	      // A blank placeholder makes the mobile/compact empty state feel broken.
-	      setComposerPlaceholder(w);
-      // Hide entire bottom toolbar (tools, mode toggle) — only send button remains
-      if (inputBottom) {
-        inputBottom.classList.toggle('toolbar-auto-hidden', w < TOOLBAR_HIDE_WIDTH);
-      }
+    const textarea = el('message');
+    if (!inputTop || !textarea) return;
+    function updatePlaceholder() {
+      textarea.placeholder = inputTop.clientWidth < 400 ? 'Message…' : 'Message PIGEON…';
     }
-
-    const ro = new ResizeObserver(() => requestAnimationFrame(checkPickerOverflow));
-    ro.observe(inputTop);
-    checkPickerOverflow();
+    new ResizeObserver(updatePlaceholder).observe(inputTop);
+    updatePlaceholder();
   })();
 
   // TTS Mode toggle (separate from overflow IIFE for safety)
@@ -3979,7 +3923,6 @@ function startPIGEONApp() {
   // ── Dual-purpose send/mic button ──
   const sendBtn = document.querySelector('.send-btn');
   const messageInput = el('message');
-  const modelPickerWrap = document.getElementById('model-picker-wrap');
 
   // ArrowUp/ArrowDown prompt recall on #message lives in
   // static/js/composerArrowUpRecall.js (wired from chat.js). Do not re-add a
@@ -4203,25 +4146,10 @@ function startPIGEONApp() {
     });
   }
 
-  // Toggle mic/send icon on input change + hide model picker after enough text
+  // Toggle mic/send icon on input change.
   if (messageInput) {
     const _debouncedUpdateIcon = uiModule.debounce(_updateSendBtnIcon, 50);
-		    const _MODEL_PICKER_HIDE_CHARS = 23;
-		    const _syncModelPickerAutohide = () => {
-		      const compactMobile = _isMobileChatInput() && !!(messageInput.value || '').trim();
-		      const hidePicker = compactMobile || (messageInput.value || '').replace(/\s/g, '').length >= _MODEL_PICKER_HIDE_CHARS;
-		      if (modelPickerWrap) {
-		        modelPickerWrap.classList.toggle('model-picker-autohide', hidePicker);
-		      }
-	      const planStatus = el('plan-mode-status');
-	      if (planStatus) {
-	        planStatus.classList.toggle('plan-mode-status-autohide', hidePicker);
-	      }
-	    };
-    window._syncModelPickerAutohide = _syncModelPickerAutohide;
-    _syncModelPickerAutohide();
     messageInput.addEventListener('input', () => {
-      _syncModelPickerAutohide();
       if (sendBtn && sendBtn.dataset.mode === 'streaming') {
         _updateSendBtnIcon();
       } else {

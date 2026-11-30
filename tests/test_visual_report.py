@@ -1,6 +1,7 @@
+import pytest
 from bs4 import BeautifulSoup
 
-from src.visual_report import _source_evidence_summary, generate_visual_report
+from src.visual_report import _extract_report_title, _source_evidence_summary, generate_visual_report
 
 
 def test_visual_report_toc_links_match_rendered_heading_ids():
@@ -314,3 +315,29 @@ def test_visual_report_accepts_plain_html_fence_only_for_visual_category():
 
     assert 'class="visual-html-story"' in visual
     assert 'class="visual-html-story"' not in standard
+
+@pytest.mark.parametrize("markdown", [
+    "## Executive summary\n\nSummary\n\n## Evidence\n\nVerified.",
+    "# Evidence\n\nVerified.",
+    "Introduction text\n\n# Methods\n\nText.",
+    "```text\n# A code sample\n```\n\n## Evidence",
+])
+def test_report_title_uses_question_for_section_only_reports(markdown):
+    assert _extract_report_title(markdown, "What did we verify?") == ("What did we verify?", markdown)
+
+
+def test_report_title_preserves_explicit_document_heading():
+    assert _extract_report_title("\n# Calibration results ##\n\n## Evidence", "Question") == (
+        "Calibration results", "## Evidence"
+    )
+
+
+def test_rendered_fallback_keeps_evidence_section_and_pigeon_masthead():
+    html = generate_visual_report(
+        "How many samples passed?", "## Executive summary\n\nSummary\n\n## Evidence\n\n18 passed.",
+        sources=[], stats={}, session_id="rp-phase1b",
+    )
+    soup = BeautifulSoup(html, "html.parser")
+    assert soup.h1.get_text(strip=True) == "How many samples passed?"
+    assert soup.select_one(".hero-label").get_text(strip=True) == "PIGEON — Deep Research Report"
+    assert any(h.get_text(strip=True).endswith("Evidence") for h in soup.select("h2"))

@@ -18,11 +18,57 @@ import os
 import uuid
 import functools
 import threading
+import time
+from contextlib import contextmanager
 from typing import Any, Optional
 
 
 _STORE_LOCKS: dict[str, threading.RLock] = {}
 _STORE_LOCKS_GUARD = threading.Lock()
+_STORE_ACTIVE_PATHS = threading.local()
+
+
+def _retry_windows_sharing(operation):
+    """Retry briefly when a Windows reader and an atomic replace overlap."""
+    for delay in (0.005, 0.01, 0.02, 0.04, 0.08, None):
+        try:
+            return operation()
+        except PermissionError as exc:
+            if os.name != "nt" or getattr(exc, "winerror", None) not in (None, 5, 32, 33) or delay is None:
+                raise
+            time.sleep(delay)
+
+
+def read_json(path: str) -> Any:
+    def read():
+        with open(path, "r", encoding="utf-8") as stream:
+            return json.load(stream)
+
+    return _retry_windows_sharing(read)
+
+
+@contextmanager
+def process_file_lock(lock_path):
+    """Hold an exclusive process lock on an existing store's sidecar."""
+    with open(lock_path, "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def store_transaction(path_factory):
@@ -34,26 +80,19 @@ def store_transaction(path_factory):
             with _STORE_LOCKS_GUARD:
                 lock = _STORE_LOCKS.setdefault(path, threading.RLock())
             with lock:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "a+b") as handle:
-                    if os.name == "nt":
-                        import msvcrt
-                        if os.fstat(handle.fileno()).st_size == 0:
-                            handle.write(b"0")
-                            handle.flush()
-                        handle.seek(0)
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                    else:
-                        import fcntl
-                        fcntl.flock(handle, fcntl.LOCK_EX)
-                    try:
+                active = getattr(_STORE_ACTIVE_PATHS, "paths", None)
+                if active is None:
+                    active = set()
+                    _STORE_ACTIVE_PATHS.paths = active
+                if path in active:
+                    return function(*args, **kwargs)
+                active.add(path)
+                try:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with process_file_lock(path):
                         return function(*args, **kwargs)
-                    finally:
-                        if os.name == "nt":
-                            handle.seek(0)
-                            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                        else:
-                            fcntl.flock(handle, fcntl.LOCK_UN)
+                finally:
+                    active.discard(path)
         return locked
     return decorate
 
@@ -75,7 +114,7 @@ def atomic_write_json(path: str, data: Any, *, indent: Optional[int] = None) -> 
             json.dump(data, f, indent=indent)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        _retry_windows_sharing(lambda: os.replace(tmp, path))
     finally:
         # Directly unlink to avoid a check-then-act race condition.
         # Swallows FileNotFoundError (on success path) and other cleanup OSErrors.

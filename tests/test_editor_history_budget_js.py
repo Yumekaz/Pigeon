@@ -57,6 +57,16 @@ def test_moves_share_pixels_but_keep_independent_offsets_and_changed_pixels():
     assert run_node(script) == {"count": 20, "bytes": 400, "first": 0, "last": 19, "shared": True, "changed": True}
 
 
+def test_moves_share_pixels_with_a_four_byte_comparison():
+    # The pixel comparison runs over every byte of every layer on each undo
+    # snapshot; comparing Uint32 words keeps pen/selection commits fast.
+    source = (ROOT / "static/js/editor/history-budget.js").read_text(encoding="utf-8")
+    assert "function samePixels(image, other) {" in source
+    assert "new Uint32Array(image.data.buffer, image.data.byteOffset, length >> 2)" in source
+    assert "new Uint32Array(other.data.buffer, other.data.byteOffset, length >> 2)" in source
+    assert "candidates.find(other => samePixels(image, other))" in source
+
+
 def test_history_budget_counts_saved_selections_and_group_masks():
     script = textwrap.dedent(
         f"""
@@ -73,3 +83,21 @@ def test_history_budget_counts_saved_selections_and_group_masks():
         """
     )
     assert run_node(script) == 280
+
+
+def test_history_budget_counts_each_distinct_canvas_once():
+    script = textwrap.dedent(
+        f"""
+        import {{ trimHistoryStack }} from {json.dumps(MODULE)};
+        const shared = {{width:10,height:10}};
+        const second = {{width:10,height:10}};
+        const stack = [
+          {{layers:[{{pixelCanvas:shared}}]}},
+          {{layers:[{{pixelCanvas:shared}}]}},
+          {{layers:[{{pixelCanvas:second}}]}},
+        ];
+        const bytes = trimHistoryStack(stack, 30, 800);
+        console.log(JSON.stringify({{count:stack.length,bytes}}));
+        """
+    )
+    assert run_node(script) == {"count": 3, "bytes": 800}

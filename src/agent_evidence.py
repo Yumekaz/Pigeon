@@ -79,17 +79,11 @@ class CompletionRequirements:
     # successful tool event is not enough: the declared artifact must also
     # exist in this workspace at completion time.
     workspace_root: str = ""
-    document_artifacts: tuple[str, ...] = ()
-    document_output_mode: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["required_artifacts"] = list(self.required_artifacts)
         data["verifier_commands"] = list(self.verifier_commands)
-        data["document_artifacts"] = list(self.document_artifacts)
-        if not self.document_output_mode and not self.document_artifacts:
-            data.pop("document_artifacts")
-            data.pop("document_output_mode")
         return data
 
 
@@ -232,16 +226,6 @@ def _artifact_match_is_negated(instruction: str, match: re.Match[str]) -> bool:
     return bool(re.search(r"(?:do\s+not|don't|must\s+not|never)\s+$", prefix, re.IGNORECASE))
 
 
-def _artifact_match_is_saved_read_reference(instruction: str, match: re.Match[str]) -> bool:
-    """A saved/created document being listed or read is an input, not output."""
-    if not re.match(r'(?:saved|written|created|generated|exported|produced|made|placed)\b',
-                    match.group(), re.I):
-        return False
-    prefix = instruction[max(0, match.start() - 120):match.start()]
-    return bool(re.search(r'\b(?:list|read|open|find|search|show|inspect|quote|summari[sz]e)\b'
-                          r'[^.;\n]{0,100}$', prefix, re.I))
-
-
 def _artifact_match_is_callable(instruction: str, match: re.Match[str], path: str) -> bool:
     """Reject dotted callable names such as ``json.dumps(...)`` as artifacts."""
 
@@ -256,21 +240,13 @@ def _artifact_match_is_callable(instruction: str, match: re.Match[str], path: st
 
 
 def _artifact_match_is_email_host(instruction: str, match: re.Match[str]) -> bool:
-    """Reject the domain portion of an email address as an output path."""
+    """Reject either dotted portion of an email address as an output path."""
 
     start = match.start("path")
     prefix = instruction[max(0, start - 80):start]
-    return bool(re.search(r"[A-Za-z0-9_.+-]+@$", prefix))
-
-
-def _artifact_match_is_version_reference(instruction: str, match: re.Match[str], path: str) -> bool:
-    if not re.fullmatch(r'\d+(?:\.\d+)+', path):
-        return False
-    prefix = instruction[max(0, match.start('path') - 60):match.start('path')]
-    return bool(re.search(
-        r'\b(?:version|release|haiku|sonnet|opus|claude|gemini|luna|gpt|python|node(?:\.js)?)\s+$',
-        prefix, re.I,
-    ))
+    return instruction[match.end("path"):].startswith("@") or bool(
+        re.search(r"[A-Za-z0-9_.+-]+@$", prefix)
+    )
 
 
 def _workspace_path_identity(value: str) -> str:
@@ -375,13 +351,16 @@ def infer_completion_requirements(
             path = _clean_path(match.group("path"))
             if _artifact_match_is_negated(text, match):
                 continue
-            if _artifact_match_is_saved_read_reference(text, match):
-                continue
+            if re.match(r'(?:saved|written|created|generated|exported|produced|made|placed)\b', match.group(), re.I):
+                prefix = text[max(0, match.start() - 100):match.start()]
+                if re.search(
+                    r'\b(?:list|read|open|find|search|show|inspect|quote|summari[sz]e)\b[^.;\n]*$',
+                    prefix, re.I,
+                ):
+                    continue
             if _artifact_match_is_callable(text, match, path):
                 continue
             if _artifact_match_is_email_host(text, match):
-                continue
-            if _artifact_match_is_version_reference(text, match, path):
                 continue
             if path and not _is_prose_abbreviation(path) and path not in paths:
                 paths.append(path)
@@ -440,12 +419,6 @@ def infer_completion_requirements(
             re.IGNORECASE,
         ))
     )
-    from src.turn_contract import standalone_code_request
-    document_output = standalone_code_request(text) or bool(
-        re.search(r'\b(?:create|make|generate|write|save)\b[^\n]{0,180}'
-                  r'\b(?:new\s+(?:HTML\s+)?document|document\s+editor|document\s+(?:named|titled))\b',
-                  text, re.I)
-    )
     return CompletionRequirements(
         required_artifacts=tuple(paths),
         verifier_required=verifier_required,
@@ -453,8 +426,6 @@ def infer_completion_requirements(
             executable_verifier_available or bool(cleaned_verifier_commands) or bool(explicit_test_request)
         ),
         verifier_commands=cleaned_verifier_commands,
-        document_artifacts=tuple(paths) if document_output else (),
-        document_output_mode=document_output,
     )
 
 
@@ -462,7 +433,6 @@ def requirements_from_runtime_context(
     context: Mapping[str, Any] | None,
     *,
     instruction: str = "",
-    _server_declared: bool = False,
 ) -> CompletionRequirements:
     runtime_context = context or {}
     known_inputs: list[str] = []
@@ -511,15 +481,6 @@ def requirements_from_runtime_context(
         for command in verifier_commands
         if str(command or "").strip()
     ))
-    inferred = infer_completion_requirements(instruction)
-    declared_documents = raw.get('document_artifacts')
-    if not isinstance(declared_documents, (list, tuple)):
-        declared_documents = ()
-    # A generator's sanitized contract may cross the completion boundary after
-    # approval. Preserve its output kind; ordinary client metadata cannot set it.
-    document_mode = (raw.get('document_output_mode') is True if _server_declared
-                     else inferred.document_output_mode)
-    document_paths = declared_documents if _server_declared else inferred.document_artifacts
     return CompletionRequirements(
         required_artifacts=cleaned,
         verifier_required=bool(raw.get("verifier_required")),
@@ -529,8 +490,6 @@ def requirements_from_runtime_context(
         ),
         verifier_commands=cleaned_verifier_commands,
         workspace_root=_clean_path(str(raw.get("workspace_root") or "")),
-        document_artifacts=tuple(path for path in cleaned if document_mode and path in document_paths),
-        document_output_mode=document_mode,
     )
 
 
@@ -676,6 +635,17 @@ def _event_id(payload: Mapping[str, Any], occurrence: int) -> str:
     return "ev-" + _digest(f"{occurrence}:{canonical}")[:16]
 
 
+# Words that can sit before "actions" / "operations" / "calls" without
+# naming an operation ("the two actions", "the requested operations").
+_GENERIC_OPERATION_WORDS = frozenset({
+    "a", "an", "the", "this", "that", "these", "those", "both", "all", "each", "every", "some",
+    "several", "many", "few", "other", "same", "same-named", "its", "my", "your", "their", "our",
+    "one", "two", "three", "four", "five", "multiple", "tool", "api", "http", "previous", "next",
+    "first", "last", "following", "above", "below", "required", "needed", "necessary", "relevant",
+    "requested", "remaining", "individual", "separate", "further", "additional", "more", "any",
+})
+
+
 class EvidenceLedger:
     def __init__(self, requirements: CompletionRequirements | None = None) -> None:
         self.requirements = requirements or CompletionRequirements()
@@ -689,6 +659,9 @@ class EvidenceLedger:
         # order of actions so receipt evidence and effects share one ordering.
         self.effects: list[dict[str, Any]] = []
         self._action_order: dict[str, int] = {}
+        # Receipt operation identity (tool, action, succeeded, action id), kept
+        # privately so prose naming an operation can be matched to its receipt.
+        self._operations: list[tuple[str, str, bool, str]] = []
 
     def record_effects(self, entries: Iterable[Mapping[str, Any]], action_order: Mapping[str, int],
                        partial_reads: Iterable[str] = ()) -> None:
@@ -887,6 +860,13 @@ class EvidenceLedger:
         success = authoritative and exit_code == 0 and not event.get('error')
         if not authoritative:
             success = not bool(event.get("error"))
+        try:
+            arguments = json.loads(command) if command.lstrip().startswith("{") else {}
+        except (TypeError, json.JSONDecodeError):
+            arguments = {}
+        action = arguments.get("action") if isinstance(arguments, Mapping) else ""
+        self._operations.append((tool, action if isinstance(action, str) else "",
+                                 bool(authoritative and success), str(event.get("action_id") or "")))
         self._append(
             kind=EvidenceKind.TOOL_RESULT,
             success=success,
@@ -896,11 +876,6 @@ class EvidenceLedger:
 
         explicit_paths = _explicit_tool_paths(tool, command)
         mutation_paths = list(explicit_paths)
-        if tool == 'create_document' and authoritative and success and self.requirements.document_output_mode:
-            document_outputs = event.get('document_artifacts')
-            if isinstance(document_outputs, (list, tuple)):
-                mutation_paths.extend(path for path in document_outputs
-                    if isinstance(path, str))
         observed_changes = event.get('artifact_changes')
         if isinstance(observed_changes, list) and tool in {'bash', 'python', 'host_shell'}:
             mutation_paths.extend(path for path in self.requirements.required_artifacts
@@ -1002,6 +977,78 @@ class EvidenceLedger:
                 and all(any(_artifact_path_matches_required(word, path, self.requirements.workspace_root)
                             for word in words) for path in paths))
 
+    def _supports_operation_claim(self, statement: str) -> bool:
+        """A run claim that names operations this turn's receipts show succeeded.
+
+        "I ran the list action" names ``list``; "I ran manage_notes" names every
+        manage_notes operation. Each named operation needs an authoritative
+        successful receipt. A claim naming none, or any remote success, stays
+        unsupported: a remote acknowledgement never shows the remote state.
+        """
+        if not self._operations or re.search(r'\bremote\b', statement, re.I):
+            return False
+        external = {str(getattr(entry["assessment"], "action_id", "") or "")
+                    for entry in self.unverified_external_effects()}
+
+        def said(word: str, suffix: str = "") -> bool:
+            return bool(word) and re.search(rf'(?<![\w-]){re.escape(word)}(?![\w-]){suffix}', statement, re.I) is not None
+
+        nouns = r'\s+(?:actions?|operations?|calls?|commands?|requests?)\b'
+        kinds = r'(?:\s+and\s+[\w-]+)*' + nouns
+        # Every operation the sentence lists ("the list and delete actions"),
+        # read from the text rather than the receipts: one with no successful
+        # receipt makes the whole claim unsupported.
+        tools = {tool.lower() for tool, _, _, _ in self._operations}
+        for listed in re.finditer(r'((?:[\w-]+\s*,\s*)*[\w-]+(?:\s*,?\s+and\s+[\w-]+)*)' + nouns, statement, re.I):
+            for word in re.split(r'\s*,\s*(?:and\s+)?|\s+and\s+', listed.group(1)):
+                word = word.strip().lower()
+                if not word or word.isdigit() or word in tools or word in _GENERIC_OPERATION_WORDS:
+                    continue
+                if not any(action.lower() == word and ok and action_id not in external
+                           for _, action, ok, action_id in self._operations):
+                    return False
+        # The same list after a tool's name, with no noun ("manage_notes list
+        # and delete"). It counts once its first word is an action that tool
+        # ran, and ends at the clause, so "manage_notes list and it returned
+        # 13 notes" lists only list.
+        word = r'[A-Za-z][\w-]*'
+        separator = r'\s*(?:,\s*(?:and\s+|then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)'
+        ends = r'(?=\s*(?:[.,;:!?)]|$)|\s+(?:on|for|to|with|in|from|at|of|by)\b)'
+        for tool in {tool for tool, _, _, _ in self._operations if tool}:
+            ran = {action.lower() for receipt_tool, action, _, _ in self._operations if receipt_tool == tool and action}
+            for listed in re.finditer(rf'(?<![\w-]){re.escape(tool)}\s+({word}(?:{separator}{word})*){ends}', statement, re.I):
+                words = [w.lower() for w in re.findall(word, listed.group(1)) if w.lower() not in {"and", "then"}]
+                if not words or words[0] not in ran:
+                    continue
+                for listed_word in words[1:]:
+                    if not any(receipt_tool == tool and action.lower() == listed_word and ok and action_id not in external
+                               for receipt_tool, action, ok, action_id in self._operations):
+                        return False
+        named: set[tuple[str, str]] = set()
+        for tool, action, _, _ in self._operations:
+            tool_named = said(tool)
+            if action and (said(action, kinds) or ("_" in action and said(action)) or (tool_named and said(action))):
+                named.add((tool, action))
+        for tool, action, _, _ in self._operations:
+            if said(tool) and not any(named_tool == tool for named_tool, _ in named):
+                named.add((tool, action))
+        if not named:
+            return False
+        return all(any((tool, action) == operation and ok and action_id not in external
+                       for tool, action, ok, action_id in self._operations)
+                   for operation in named)
+
+    def completed_operations(self) -> tuple[str, ...]:
+        """"tool action" for each operation with a successful receipt, in order.
+
+        Operations with an unverified external effect are left out: the
+        server's own disclosure states those.
+        """
+        external = {str(getattr(entry["assessment"], "action_id", "") or "")
+                    for entry in self.unverified_external_effects()}
+        return tuple(dict.fromkeys(f"{tool} {action}".strip() for tool, action, ok, action_id in self._operations
+                                   if ok and tool and action_id not in external))
+
     def _supports_artifact_claim(self, kind: EvidenceKind, paths: Sequence[str]) -> bool:
         """Match every claimed artifact by identity, never by basename."""
         targets = tuple(paths) or self.requirements.required_artifacts
@@ -1012,7 +1059,6 @@ class EvidenceLedger:
             return False
         for path in targets:
             matching = [event for event in self.events if event.kind == kind and event.authoritative
-                        and (path not in self.requirements.document_artifacts or event.tool == 'create_document')
                         and _artifact_path_matches_required(event.artifact_path, path, self.requirements.workspace_root)]
             successful = [event for event in matching if event.success]
             # Match evaluate(): atomic helper failures preserve the previous
@@ -1139,7 +1185,6 @@ class EvidenceLedger:
             matches = [
                 event for event in self.events
                 if event.kind == EvidenceKind.ARTIFACT_MUTATION
-                and (required not in self.requirements.document_artifacts or event.tool == 'create_document')
                 and _artifact_path_matches_required(event.artifact_path, required, self.requirements.workspace_root)
             ]
             authoritative = [
@@ -1159,8 +1204,7 @@ class EvidenceLedger:
                 and latest.tool in {"bash", "python"}
             )
             filesystem_missing = False
-            if (latest_success is not None and workspace_root
-                    and required not in self.requirements.document_artifacts):
+            if latest_success is not None and workspace_root:
                 try:
                     root = Path(workspace_root).resolve()
                     identity = artifact_identity(required, workspace_root)

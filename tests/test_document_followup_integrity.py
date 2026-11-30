@@ -250,3 +250,29 @@ def test_mixed_suggestion_batch_queues_valid_items_and_reports_bad_anchors(docum
     assert result['invalid_suggestions'][0]['reason'] == 'ambiguous'
     assert result['suggestions'][0]['find'] == 'First: alpha'
     assert read() == before
+
+
+def test_saved_html_discovery_and_readback_use_library_identity(documents, tmp_path):
+    """The saved source is scoped to the owner and lives in the Document store."""
+    with database.SessionLocal() as db:
+        db.add(database.Session(
+            id="library-owner-session", owner="fixture-owner", name="Library fixture",
+            endpoint_url="http://127.0.0.1:7018/v1", model="fixture",
+        ))
+        db.commit()
+    html = "<h1>Restored PIGEON</h1>"
+    saved = asyncio.run(TOOL_HANDLERS["create_document"](
+        f"hello.html\nhtml\n{html}",
+        {"owner": "fixture-owner", "session_id": "library-owner-session"},
+    ))
+    assert saved["version"] == 1
+    request = json.dumps({"action": "list", "search": "hello.html"})
+    listed = asyncio.run(TOOL_HANDLERS["manage_documents"](request, {"owner": "fixture-owner"}))
+    matching = [item for item in listed["documents"] if item["title"] == "hello.html"]
+    assert [item["id"] for item in matching] == [saved["doc_id"]]
+    assert read(matching[0]["id"])["document"]["content"] == html
+    assert read(matching[0]["id"], "other-owner").get("error")
+    with database.SessionLocal() as db:
+        version = db.query(database.DocumentVersion).filter_by(document_id=saved["doc_id"], version_number=1).one()
+        assert version.content == html
+    assert not (tmp_path / "hello.html").exists()

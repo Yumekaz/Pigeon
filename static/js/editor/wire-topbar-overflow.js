@@ -24,7 +24,7 @@ export function wireTopbarOverflow({ container }) {
   // Canvas-size badge updater (kept simple — it lives in the topbar).
   const sizeLabel = document.getElementById('ge-canvas-size');
   function updateSizeLabel() {
-    if (sizeLabel) sizeLabel.textContent = `${state.imgWidth}×${state.imgHeight}`;
+    if (sizeLabel) sizeLabel.textContent = `${state.imgWidth}×${state.imgHeight} px`;
   }
   updateSizeLabel();
 
@@ -45,24 +45,28 @@ export function wireTopbarOverflow({ container }) {
     menu.setAttribute('popover', 'manual');
     const position = () => {
       const rect = anchor.getBoundingClientRect();
-      // Popovers render in the viewport's top layer. An anchor near the
-      // left edge cannot right-align a wider menu without clipping it.
-      menu.style.translate = '';
       menu.style.top = `${rect.bottom + 4}px`;
-      const width = menu.getBoundingClientRect().width;
-      const right = Math.min(
-        Math.max(8, window.innerWidth - rect.right),
-        Math.max(8, window.innerWidth - width - 8),
-      );
-      menu.style.right = `${right}px`;
-      menu.style.left = 'auto';
+      // Anchor the menu's LEFT edge under the button's left edge
+      // (Photoshop behaviour), then clamp so the whole menu stays inside
+      // the viewport — a right-hand menu would otherwise overflow on the
+      // right, and a left-hand button (e.g. SELECT at 390px) would push
+      // a ~224px menu past the left edge.
+      const margin = 8;
+      const width = menu.getBoundingClientRect().width || menu.offsetWidth || 0;
+      let left = rect.left;
+      if (left + width > window.innerWidth - margin) {
+        left = window.innerWidth - margin - width;
+      }
+      if (left < margin) left = margin;
+      menu.style.left = `${left}px`;
+      menu.style.right = 'auto';
     };
     const sync = () => {
       if (menu.hidden) {
         if (menu.matches(':popover-open')) menu.hidePopover();
       } else if (menu.isConnected) {
-        if (!menu.matches(':popover-open')) menu.showPopover();
         position();
+        if (!menu.matches(':popover-open')) menu.showPopover();
       }
     };
     const observer = new MutationObserver(sync);

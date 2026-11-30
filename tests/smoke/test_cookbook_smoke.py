@@ -39,13 +39,17 @@ def test_hardware_is_detected(client):
 
     gpus = client.get(GPUS_PATH)
     assert gpus.status_code == 200, gpus.text
-    gpu_state = gpus.json()
-    if gpu_state.get("ok") is not True:
-        # CPU-only machines are supported; other discovery failures still fail.
-        assert gpu_state.get("error") == "nvidia-smi not found", gpu_state
-        assert gpu_state.get("gpus") == [], gpu_state
+    probe = gpus.json()
+    assert probe.get("ok") is True, gpus.text
+    if probe.get("telemetry") == "unavailable":
+        assert system["platform"] == "windows"
+        assert probe["source"] == "windows-cim"
+        assert probe["gpus"] == []
+        expected = [{"name": system["gpu_name"]}] if system.get("gpu_name") else []
+        assert probe["inventory"] == expected
     else:
-        assert isinstance(gpu_state.get("gpus"), list), gpu_state
+        assert probe["gpus"], probe
+        assert all("free_mb" in row and "total_mb" in row for row in probe["gpus"]), probe
 
 
 def test_fresh_install_explains_how_to_populate_the_catalog(client):

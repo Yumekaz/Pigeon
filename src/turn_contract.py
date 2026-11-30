@@ -37,6 +37,7 @@ FAMILY_TOOLS = {
     "sessions": frozenset({"list_sessions", "manage_session", "create_session", "send_to_session", "chat_with_model", "pipeline"}),
     "image_generation": frozenset({"generate_image"}),
     "image_editing": frozenset({"edit_image"}),
+    "photo_editor": frozenset({"plan_edit", "run_editor_command", "get_editor_screenshot", "ai_edit_image", "generate_image"}),
     "transcription": frozenset({"transcribe_media"}),
     "media_inspection": frozenset({"inspect_media"}),
     "ocr": frozenset({"extract_text"}),
@@ -487,7 +488,8 @@ _BOUND_EDITOR_WRITE = re.compile(
     re.I,
 )
 _BOUND_EDITOR_IMPLICIT_REVISION = re.compile(
-    r"^\s*" + _REQUEST_PREFIX + r"(?:broaden|expand|deepen|lighten|go\s+deeper|"
+    r"^\s*" + _REQUEST_PREFIX + r"(?:broaden|expand|deepen|lighten|go\s+deeper|go\s+more\s+into|"
+    r"g[aå]\s+mer\s+(?:in|ut)\s+p[aå]|"
     r"clean\s+(?:this|it|the\s+(?:text|draft|document|doc))\s+up|"
     r"give\s+(?:me\s+)?(?:feedback|a\s+critique|suggestions?|comments?)|"
     r"remove\b[^.;\n]{0,100}\b(?:mistakes?|errors?|inaccurac(?:y|ies)|misinformation)|"
@@ -633,6 +635,7 @@ _REQUIRED_TOOLS = {
     "calendar": "manage_calendar", "notes": "manage_notes",
     "tasks": "manage_tasks", "skills": "manage_skills",
     "image_generation": "generate_image", "image_editing": "edit_image",
+    "photo_editor": "plan_edit",
     "transcription": "transcribe_media", "media_inspection": "inspect_media", "ocr": "extract_text",
 }
 
@@ -917,17 +920,7 @@ def creation_container_tool(message: str) -> str | None:
 def standalone_code_request(message: str) -> bool:
     """Recognize a new code artifact, leaving explicit filesystem work alone."""
     text = _normalize_request_lead(message)
-    if (re.search(r'\b(?:open|active|current)\s+document\b', text, re.I)
-            and targets_bound_editor_request(text)):
-        # Writing-menu FIND/REPLACE instructions mention HTML tags as source
-        # formatting. They do not request a newly created HTML artifact.
-        return False
-    workspace_reference = re.search(r'\b(?:repo(?:sitory)?|workspace|directory|folder|filesystem|on disk|terminal)\b', text, re.I)
-    path_reference = re.search(
-        r'''(?:^|[\s`"'(=])(?:~?/|[A-Za-z]:[\\/])\S+|\b[\w.-]+(?:/[\w.-]+)+\.[A-Za-z0-9]{1,10}\b''',
-        text,
-    )
-    if workspace_reference or path_reference:
+    if re.search(r'\b(?:repo(?:sitory)?|workspace|directory|folder|filesystem|on disk|terminal)\b|(?:~?/|[A-Za-z]:\\\\)\S+', text, re.I):
         return False
     if re.search(r'\b(?:using|with|via)\s+(?:bash|shell|python)\b', text, re.I):
         return False
@@ -935,9 +928,6 @@ def standalone_code_request(message: str) -> bool:
         body = re.sub(r'^' + _REQUEST_PREFIX + r'(?:write|create|make|build|generate|implement|code)\s+', '', text, flags=re.I)
         if re.match(r'(?:(?:a|an|the|new|short|brief|simple)\s+)*(?:email|reply|note|task|document|article|explanation|tutorial|example|snippet)\b', body, re.I):
             return False
-        # A filename suffix is an output target, not a language instruction.
-        # "Create output.html" must retain the filesystem artifact contract.
-        body = re.sub(r'\b[\w.-]+\.[A-Za-z0-9]{1,12}\b', '', body)
         return bool(re.search(r'\b(?:code|script|program|game|app|website|webpage|html|svg)\b|\bin\s+(?:python|javascript|typescript|rust|go|java|c\+\+|ruby|php)\b', body, re.I))
     # A format-only reply can complete an artifact request without shell access.
     return bool(re.fullmatch(r'(?:just\s+)?(?:an?\s+)?(?:svg|html)(?:\s+(?:please|instead))?[.!]?', text, re.I))
@@ -1023,6 +1013,21 @@ def _routing_email_scope(message: str) -> str:
     )
 
 
+def _explicit_editor_library_read(text: str) -> bool:
+    """Narrow explicit editor-library reads without consuming other operations."""
+    return bool(
+        re.match(_REQUEST_PREFIX + r'(?:use|call)\s+(?:the\s+)?manage_documents\b', text, re.I)
+        and re.search(r'\b(?:list|read|open|find|search|show)\b', text, re.I)
+        and not re.search(r'\b(?:create|write|edit|update|delete|remove|send|export|execute|run)\b', text, re.I)
+        and not re.search(
+            r'\b(?:and|then)\s+(?:(?:use|call)\s+(?!manage_documents\b)\w+|'
+            r'(?:list|read|open|find|search|show|fetch|browse|check)\b[^.;\n]{0,80}'
+            r'\b(?:web|internet|online|emails?|inbox|notes?|calendar|tasks?|skills?|workspace)\b)',
+            text, re.I,
+        )
+    )
+
+
 def selected_tools_for_request(message: str) -> frozenset[str] | None:
     """Narrow only a complete, explicit operation; None retains family scope.
 
@@ -1034,18 +1039,8 @@ def selected_tools_for_request(message: str) -> frozenset[str] | None:
     if inline_text_transformation(raw_text):
         return frozenset()
     text = _normalize_request_lead(message)
-    if (
-        re.match(_REQUEST_PREFIX + r'(?:use|call)\s+(?:the\s+)?manage_documents\b', text, re.I)
-        and re.search(r'\b(?:list|read|open|find|search|show)\b', text, re.I)
-        and not re.search(r'\b(?:create|write|edit|update|delete|remove|send|export|execute|run)\b', text, re.I)
-        and not re.search(
-            r'\b(?:and|then)\s+(?:(?:use|call)\s+(?!manage_documents\b)\w+|'
-            r'(?:list|read|open|find|search|show|fetch|browse|check)\b[^.;\n]{0,80}'
-            r'\b(?:web|internet|online|emails?|inbox|notes?|calendar|tasks?|skills?|workspace)\b)',
-            text, re.I,
-        )
-    ):
-        return frozenset({'manage_documents'})
+    if _explicit_editor_library_read(text):
+        return frozenset({"manage_documents"})
     if re.search(
         r"\bfirst\s+tool\s+call\s+(?:must|should|needs?\s+to)\s+be\s+inspect_media\b",
         raw_text,
@@ -2040,9 +2035,8 @@ def selected_tools_for_request(message: str) -> frozenset[str] | None:
             return frozenset(matched_admin)
     session_noun = r"(?:chats?|sessions?|conversations?)"
     if (
-        re.match(r"^\s*" + _REQUEST_PREFIX + r"(?:create|start|open|make)\s+"
-                 r"(?:for\s+me\s+|me\s+)?(?:(?:a|an|the|new|temporary|scratch|separate|fresh|research)\s+)*"
-                 + session_noun + r"\b", text, re.I)
+        re.match(r"^\s*" + _REQUEST_PREFIX + r"(?:create|start|open|make)\b", text, re.I)
+        and re.search(r"\b(?:new|temporary|scratch)?\s*" + session_noun + r"\b", text, re.I)
     ):
         return frozenset({"create_session"})
     if (
@@ -3020,6 +3014,18 @@ def _natural_safe_inventory_operation(message: str, maximum: int | None = None) 
     return RequiredReadOperation(tool, {"action": action} if action else {}, maximum)
 
 
+def note_read_intent(user_text: str) -> tuple[str, bool]:
+    """Return a quoted mention query and whether the note body is needed."""
+    text = str(user_text or "")
+    mention = re.search(r"\bmentions?\s+(['\"])([^'\"]{1,120})\1", text, re.I)
+    query = mention.group(2).strip() if mention else ""
+    needs_body = bool(
+        re.search(r"\b(?:summari[sz]e|summary|main\s+topics)\b", text, re.I)
+        or re.search(r"\b(?:show|open|read|view)\b.{0,80}\b(?:first|newest|most\s+recent)\s+note\b", text, re.I)
+    )
+    return query, needs_body
+
+
 def required_read_operation_for_request(message: str, history: Iterable = ()) -> RequiredReadOperation | None:
     """Resolve complete list/read requests, or repeat an exact prior read.
 
@@ -3029,15 +3035,12 @@ def required_read_operation_for_request(message: str, history: Iterable = ()) ->
     normalized_text = _normalize_request_lead(message)
     text, maximum = _read_request_and_limit(message)
     rows = list(history)
-    if (
-        re.search(r'\bmanage_documents\b', normalized_text, re.I)
-        and re.search(r'\b(?:list|find|search|locate)\b[\s\S]{0,240}'
-                      r'\b(?:then|and)\s+(?:read|open|summari[sz]e|quote)\b',
-                      normalized_text, re.I)
+    if _explicit_editor_library_read(normalized_text) and re.search(
+        r'\b(?:list|find|search|locate)\b[^\n]{0,240}'
+        r'\b(?:then|and)\s+(?:read|open|summari[sz]e|quote)\b',
+        normalized_text, re.I,
     ):
-        # Discovery followed by content inspection is not one immutable read.
-        # Let the normal tool loop carry the returned document identity into
-        # the next read rather than terminating after an unfiltered list.
+        # The returned document identity is needed for the second operation.
         return None
     if re.search(
         r"\bwithout\s+(?:using|trusting|relying\s+on)\s+(?:my\s+)?memory\b|"
@@ -4185,7 +4188,15 @@ def _families_for_tool(tool: str) -> frozenset[str]:
     if bare in {"list_sessions", "manage_session", "create_session", "send_to_session",
                 "chat_with_model", "pipeline"}:
         return frozenset({"sessions"})
-    return frozenset(family for family, tools in FAMILY_TOOLS.items() if bare in tools)
+    # The photo_editor family is context-only: it is only ever selected by an
+    # explicit editor request at the route, never inferred from message text.
+    # Overlapping tools such as generate_image must still resolve to their real
+    # product family, so exclude photo_editor rather than short-circuiting.
+    return frozenset(
+        family
+        for family, tools in FAMILY_TOOLS.items()
+        if bare in tools and family != "photo_editor"
+    )
 
 
 def _clause_capabilities(text: str) -> set[str]:
@@ -4781,6 +4792,42 @@ def corrected_browser_target(message: str, history: Iterable = ()) -> dict | Non
     return None
 
 
+def named_workspace_save_followup(text: str, history: Iterable, workspace) -> bool:
+    """Recognize a short retry of a recent user-requested, named workspace save."""
+    if not workspace or not re.fullmatch(
+        r"\s*(?:please\s+)?(?:try\s+)?sav(?:e|ing)(?:\s+(?:it|this|that|the file))?(?:\s+(?:again|now))?[.!]?\s*",
+        text or "", re.IGNORECASE,
+    ):
+        return False
+    prior = []
+    for row in history:
+        get = row.get if isinstance(row, Mapping) else lambda key, default=None: getattr(row, key, default)
+        if get("role") != "user":
+            continue
+        metadata = get("metadata") or {}
+        if isinstance(metadata, str):
+            try:
+                metadata = json.loads(metadata)
+            except ValueError:
+                continue
+        if not isinstance(metadata, Mapping) or metadata.get("trusted") is False or metadata.get("tool_gate_untrusted"):
+            continue
+        content = get("content")
+        if isinstance(content, list):
+            content = " ".join(str(item.get("text", "")) for item in content
+                               if isinstance(item, Mapping) and item.get("type") == "text")
+        if isinstance(content, str):
+            prior.append(content.strip())
+    if prior and prior[-1] == text.strip():
+        prior.pop()
+    return any(
+        re.search(r"\b[\w-]+\.(?:html?|css|js|ts|py|txt|md|json)\b", value, re.IGNORECASE)
+        and re.search(r"\b(?:save|write|create)\b", value, re.IGNORECASE)
+        and not re.search(r"\b(?:don't|do not|never)\s+(?:save|write|create)\b", value, re.IGNORECASE)
+        for value in prior[-4:]
+    )
+
+
 def requested_capabilities(message: str, history: Iterable = (), *, active_document=False, workspace=False, image_attachment=False) -> frozenset[str]:
     """Classify once; inherit a prior capability only for a referential follow-up."""
     message = _routing_email_scope(editor_request_instructions(message))
@@ -4789,6 +4836,8 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
     if lead := _CONVERSATIONAL_ACTION_LEAD.fullmatch(text):
         text = lead["request"].strip()
     history = tuple(history)
+    if named_workspace_save_followup(raw_text, history, workspace):
+        return frozenset({"shell_files"})
     if corrected_browser_target(raw_text, history):
         return frozenset({'search_browser'})
     container_tool = creation_container_tool(raw_text)
@@ -4803,8 +4852,6 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
         return frozenset({'image_generation'} | ({'documents'} if 'update_document' in image_tools else set()))
     if standalone_code_request(raw_text):
         return frozenset({'documents'})
-    if selected_tools_for_request(raw_text) == frozenset({'manage_documents'}):
-        return frozenset({'documents'})
     repeated_subject = _subject_tokens(text) & _immediate_prior_user_subject_tokens(history)
     scope_text = " ".join(
         token for token in re.findall(r"[\w'-]+", text)
@@ -4817,6 +4864,8 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
     established_family = immediately_established_family(text, history)
     if established_family and not newly_named_families:
         return frozenset({established_family})
+    if _explicit_editor_library_read(_normalize_request_lead(raw_text)):
+        return frozenset({"documents"})
     if selected_tools_for_request(raw_text) == frozenset({"manage_settings"}):
         return frozenset({"cookbook_admin"})
     concrete_urls = re.findall(r"\bhttps?://[^\s<>\"']+", raw_text, re.I)
@@ -4954,11 +5003,6 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
         if _bound_editor_requests_web_verification(text):
             families.add("search_browser")
         return frozenset(families)
-    if concrete_urls and selected_tools_for_request(raw_text) == frozenset({"web_fetch"}):
-        # Host/path words such as docs.python.org are a remote target, not
-        # a request to read the editor's private document library. Keep the
-        # capability family consistent with the concrete fetch operation.
-        return frozenset({"search_browser"})
     if (
         re.search(r"\b(?:look\s+at|check|inspect|review|read|open|show|list)\b[^.;\n]{0,180}\bcalendar\b", text, re.I)
         and re.search(
@@ -6368,7 +6412,7 @@ def resolve_full_inventory_contract(*, schemas: Iterable[dict], policy: ToolPoli
     """Experimental trained inventory: permissions filter offers; model chooses actions."""
     families = frozenset({"calendar", "notes", "tasks", "skills", "memory", "documents",
                           "email", "search_browser", "shell_files", "cookbook_admin",
-                          "image_editing", "image_generation"})
+                          "image_editing", "image_generation", "photo_editor"})
     # ``ui_control`` is the executable bridge for explicit client-interface
     # requests (for example, opening the gallery).  It is not one of the ten
     # persisted-data families, but omitting it here makes the full-inventory
@@ -6460,6 +6504,12 @@ def resolve_turn_contract(*, capabilities: Iterable[str], schemas: Iterable[dict
     if 'search_emails' in selected:
         selected.update({'read_email', 'download_attachment', 'list_email_accounts'})
     selected.update(canonical_tool(n) for n in always_available_tools)
+    # Offer only dynamic MCP operations already sealed by trusted request
+    # admission. Tool discovery and model routing never create these grants.
+    from src.agent_runtime.authority import active_request_authority
+    sealed_authority = active_request_authority()
+    if sealed_authority is not None:
+        selected.update(g.tool for g in sealed_authority.grants if g.tool.startswith("mcp__"))
     selected.update(canonical_tool(n) for n in warm_tools if str(n or "").strip())
     # Controls are neutral; enabling Web is permission, never a requested family.
     if selected:

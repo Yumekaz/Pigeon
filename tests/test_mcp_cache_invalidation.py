@@ -100,3 +100,38 @@ def test_owned_stdio_stack_closes_in_connection_owner_task():
         assert "owned" not in mgr._stacks
 
     asyncio.run(run())
+
+
+
+def test_registered_stdio_outlives_connecting_task(monkeypatch):
+    mgr = McpManager()
+    closed_by = []
+
+    async def connect_stdio(server_id, name, command, args, env):
+        owner = asyncio.current_task()
+
+        class Stack:
+            async def aclose(self):
+                assert asyncio.current_task() is owner
+                closed_by.append(owner)
+
+        mgr._stacks[server_id] = Stack()
+        _inject_tools(mgr, server_id, [{"name": "fixture_status"}])
+        return True
+
+    monkeypatch.setattr(mgr, "_connect_stdio", connect_stdio)
+
+    async def run():
+        registration = asyncio.create_task(mgr.connect_server("fixture", "Fixture", "stdio"))
+        assert await registration
+        assert registration.done()
+        assert mgr.get_server_status("fixture")["status"] == "connected"
+        owner = mgr._owner_tasks["fixture"]
+        assert not owner.done() and owner is not registration
+
+        await mgr.disconnect_server("fixture")
+        assert owner.done()
+        assert closed_by == [owner]
+        assert "fixture" not in mgr._stacks
+
+    asyncio.run(run())

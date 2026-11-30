@@ -9,6 +9,7 @@ import { makeWindowDraggable } from './windowDrag.js';
 import { topPortalZ } from './toolWindowZOrder.js';
 import { sortModelIds } from './modelSort.js';
 import { ordinalSuffix } from './util/ordinal.js';
+import { escapeHtml as _escHtml } from './shared/domain/html.js';
 import {
   bindMenuDismiss,
   dismissOrRemove,
@@ -1014,7 +1015,7 @@ function _renderList() {
       if (waitingForIdle) {
         const forceRunBtn = document.createElement('button');
         forceRunBtn.className = 'memory-toolbar-btn task-detail-force-run-btn';
-        forceRunBtn.title = 'Run anyway, even while PIGEON is busy';
+        forceRunBtn.title = 'Run anyway, even while Odysseus is busy';
         forceRunBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-1px;margin-right:4px;"><polygon points="6 4 20 12 6 20 6 4"/></svg>Run anyway';
         forceRunBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1386,7 +1387,7 @@ function _showForm(existing, initTaskType, initTriggerType) {
         ['razor', 'Razor'],
         ['nietzsche', 'Nietzsche'],
         ['spark', 'Spark'],
-        ['odysseus', 'PIGEON'],
+        ['odysseus', 'Odysseus'],
       ];
       const _curPersona = (existing?.character_id || '').toLowerCase();
       const _personaOptsHtml = _personaOpts.map(([v, label]) =>
@@ -2143,7 +2144,7 @@ function _isFinishedRun(entry) {
 }
 
 function _isChatResultRun(entry) {
-  return ['success', 'completed'].includes(entry.status)
+  return _isFinishedRun(entry)
     && (entry.kind === 'llm' || entry.kind === 'research')
     && !!(entry.result || '').trim();
 }
@@ -2892,8 +2893,8 @@ function _renderActivityEntry(entry, opts = {}) {
   // task controls. It is specifically for queued runs waiting on the model
   // idle gate; completed rows retain the normal "Run again" action.
   const waitingForIdle = /waiting\s+for\s+.*?to\s+be\s+idle/i.test(String(entry.result || ''));
-  if (entry.taskId && _isRunning && (entry.status === 'queued' || waitingForIdle)) {
-      actionBtn += `<button class="task-log-run-again task-log-force-run task-log-force-run-action" type="button" title="Run anyway, even while PIGEON is busy">
+  if (entry.taskId && (_isRunning && entry.status === 'queued' || waitingForIdle)) {
+      actionBtn += `<button class="task-log-run-again task-log-force-run task-log-force-run-action" type="button" title="Run anyway, even while Odysseus is busy">
          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
          Run anyway
        </button>`;
@@ -2952,12 +2953,6 @@ function _renderActivityEntry(entry, opts = {}) {
       </div>
     </div>
   `;
-}
-
-function _escHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // ---- Main view ----
@@ -3185,7 +3180,7 @@ export function openTasks(focusId, opts) {
       <div class="modal-header">
         <h4 style="position:relative;top:-2px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3L2 6"/><path d="M22 6l-3-3"/></svg>Tasks</h4>
         <span style="flex:1"></span>
-        <button class="close-btn" id="tasks-close">✖</button>
+        <button class="close-btn" id="tasks-close" aria-label="Close">✖</button>
       </div>
       <div class="memory-tabs tasks-tabs" role="tablist">
         <button class="memory-tab tasks-tab active" data-tab="tasks" role="tab" aria-selected="true">

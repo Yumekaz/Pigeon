@@ -18,6 +18,8 @@ from fastapi.responses import StreamingResponse
 from core.middleware import require_admin
 from src.auth_helpers import require_authenticated_request, require_user
 from src.tool_implementations import do_manage_notes
+from core.notes_markdown import null_folded_field_error
+from core.notes_sharing import AGENT_REFUSED_ACTIONS, SHARING_UI_ONLY_ERROR
 from src.constants import COOKBOOK_STATE_FILE
 from routes._validators import validate_remote_host, validate_ssh_port
 
@@ -35,6 +37,7 @@ CALENDAR_READ_SCOPES = {"calendar:read", "calendar:write"}
 CALENDAR_WRITE_SCOPES = {"calendar:write"}
 DOCS_READ_SCOPES = {"documents:read", "documents:write"}
 DOCS_WRITE_SCOPES = {"documents:write"}
+CHAT_READ_SCOPES = {"chat"}
 WRITE_ACTIONS = {"add", "create", "new", "save", "remind", "update", "delete", "toggle_item", "remove", "remove_item"}
 
 
@@ -113,10 +116,9 @@ def _scope_owner_all(request: Request, required: set[str]) -> str:
 def _require_cookbook_scope(request: Request, allowed: set[str]) -> str:
     """Authorize a Codex cookbook route.
 
-    For API-token callers, enforce the given scope set.
-    For cookie-session callers, additionally require admin privileges
-    because cookbook surfaces expose host topology, task logs, tmux
-    commands, and model-serving controls.
+    Cookbook surfaces expose host topology, task logs, tmux commands, and
+    model-serving controls, so both cookie users and API-token owners must
+    currently be administrators.
     """
     # Internal transport/owner attribution is not a scoped external credential.
     # In no-login mode, this wrapper must preserve the native local-operator
@@ -130,7 +132,11 @@ def _require_cookbook_scope(request: Request, allowed: set[str]) -> str:
         from routes.shell_routes import _require_admin
         _require_admin(request)
     owner = _scope_owner(request, allowed)
-    if not getattr(request.state, "api_token", False):
+    if getattr(request.state, "api_token", False):
+        auth_mgr = getattr(request.app.state, "auth_manager", None)
+        if not auth_mgr or not auth_mgr.is_admin(owner):
+            raise HTTPException(403, "Cookbook API tokens require an admin owner")
+    else:
         require_admin(request)
     return owner
 
@@ -161,6 +167,7 @@ def setup_codex_routes(
     memory_router: APIRouter | None = None,
     calendar_router: APIRouter | None = None,
     document_router: APIRouter | None = None,
+    history_router: APIRouter | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/codex", tags=["codex"])
     email_list_endpoint = _find_endpoint(email_router, "GET", "/api/email/list")
@@ -174,11 +181,17 @@ def setup_codex_routes(
     documents_library_endpoint = _find_endpoint(document_router, "GET", "/api/documents/library")
     documents_get_endpoint = _find_endpoint(document_router, "GET", "/api/document/{doc_id}")
     documents_create_endpoint = _find_endpoint(document_router, "POST", "/api/document")
+    chat_history_endpoint = _find_endpoint(history_router, "GET", "/api/history/{session_id}")
 
     @router.get("/capabilities")
     def capabilities(request: Request):
         token_scopes = set(getattr(request.state, "api_token_scopes", []) or [])
         has_token = bool(getattr(request.state, "api_token", False))
+        token_owner = getattr(request.state, "api_token_owner", None)
+        auth_mgr = getattr(request.app.state, "auth_manager", None)
+        cookbook_allowed = not has_token or bool(
+            token_owner and auth_mgr and auth_mgr.is_admin(token_owner)
+        )
         def scoped(allowed):
             return bool(token_scopes.intersection(allowed)) if has_token else True
         return {
@@ -215,15 +228,47 @@ def setup_codex_routes(
                     "available": documents_library_endpoint is not None,
                 },
                 "cookbook": {
-                    "read": scoped(COOKBOOK_READ_SCOPES),
-                    "launch": scoped(COOKBOOK_LAUNCH_SCOPES),
+                    "read": cookbook_allowed and scoped(COOKBOOK_READ_SCOPES),
+                    "launch": cookbook_allowed and scoped(COOKBOOK_LAUNCH_SCOPES),
                     "actions": ["tasks", "servers", "output", "serve", "stop"],
+                },
+                "chat": {
+                    "read": scoped(CHAT_READ_SCOPES),
+                    "actions": ["read"],
+                    "available": chat_history_endpoint is not None,
                 },
             },
             "safety": {
                 "email_send_requires_confirmation": True,
                 "destructive_actions_should_confirm": True,
             },
+        }
+
+    @router.get("/chat/{session_id}")
+    async def read_chat(
+        request: Request,
+        session_id: str,
+        offset: int = 0,
+        limit: int = 100,
+    ):
+        _scope_owner(request, CHAT_READ_SCOPES)
+        if chat_history_endpoint is None:
+            raise HTTPException(503, "chat history unavailable")
+        offset, limit = _clamp_pagination(
+            offset,
+            limit,
+            default_limit=100,
+            max_limit=100,
+        )
+        result = await chat_history_endpoint(request, session_id, limit, offset)
+        return {
+            "session_id": session_id,
+            "name": result["name"],
+            "model": result["model"],
+            "messages": result["history"],
+            "total": result["total"],
+            "offset": result["offset"],
+            "limit": result["limit"],
         }
 
     @router.get("/plugin.zip")
@@ -253,11 +298,29 @@ def setup_codex_routes(
     @router.post("/todos")
     async def manage_todos(request: Request, body: dict[str, Any] = Body(default_factory=dict)):
         action = str(body.get("action") or "add").replace("-", "_").strip().lower()
+        if action in AGENT_REFUSED_ACTIONS:
+            # Sharing is a human action in the Notes window, whatever the
+            # token's scopes; see core.notes_sharing.
+            raise HTTPException(403, SHARING_UI_ONLY_ERROR)
         allowed = TODO_WRITE_SCOPES if action in WRITE_ACTIONS else TODO_READ_SCOPES
         owner = _scope_owner(request, allowed)
+        # A note has no `body` field. `{"body": {...}}` is an envelope the
+        # tool cannot unwrap once `action` sits beside it, and the add path
+        # then fails on a dict with a 200 error body.
+        if isinstance(body.get("body"), dict):
+            raise HTTPException(
+                422, 'Send the note fields at the top level of the JSON, not inside "body". Nothing was saved.')
+        # The tool refuses these too, but answers 200 with an error body; an
+        # HTTP client gets the same 422 as PUT /api/notes/{id}.
+        refused = null_folded_field_error(body) if action == "update" else None
+        if refused:
+            raise HTTPException(422, refused)
         args = dict(body)
         args["action"] = action
-        return await do_manage_notes(json.dumps(args), owner=owner)
+        result = await do_manage_notes(json.dumps(args), owner=owner)
+        if result.get("conflict"):
+            raise HTTPException(409, result["error"])
+        return result
 
     @router.get("/emails")
     async def list_emails(

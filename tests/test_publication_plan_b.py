@@ -28,15 +28,51 @@ def test_retained_artifacts_match_distributed_provenance_and_notices():
             assert hashlib.sha256(data).hexdigest() == artifact['sha256']
 
 
-def test_pigeon_assets_match_publication_ledger():
-    ledger = json.loads((ROOT / 'PUBLICATION_ASSETS.json').read_text(encoding='utf-8'))
-    assert ledger['product'] == 'PIGEON'
-    for entry in ledger['brand_assets']:
-        asset = ROOT / entry['path']
-        assert asset.is_file(), entry['path']
-        assert hashlib.sha256(asset.read_bytes()).hexdigest() == entry['sha256']
-    for path in ledger['omitted_resources']:
-        assert not (ROOT / path).exists(), path
+def test_removed_resource_ledger_has_no_runtime_references():
+    ledger = (ROOT / 'PUBLICATION_ASSET_DECISIONS.md').read_text()
+    san_entries = re.findall(r'^- SAN-\d+: `([^`]+)`$', ledger, re.M)
+    assert len(san_entries) == 21
+
+    restore_entries = re.findall(r'^- RESTORE-\d+: `([^`]+)` \(SHA-256: `([a-f0-9]{64})`\)', ledger, re.M)
+    assert len(restore_entries) == 14
+
+    restored_paths = {path for path, _ in restore_entries}
+    for path, expected_sha in restore_entries:
+        target = ROOT / path
+        assert target.is_file(), f"restored asset missing on disk: {path}"
+        actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        assert actual_sha == expected_sha, f"sha256 mismatch for {path}"
+
+    still_omitted = [path for path in san_entries if path not in restored_paths]
+    assert len(still_omitted) == 7
+
+    expected_omitted_names = {
+        'GohuFont.ttf',
+        'html2pdf.bundle.min.js',
+        'qrcode.min.js',
+        'ollama-mark.png',
+        'ollama-mark-crop.png',
+        'sglang-logo.png',
+        'sglang-mark.png',
+    }
+    assert {Path(p).name for p in still_omitted} == expected_omitted_names
+
+    # Inspect tracked text for references to still-omitted resources.
+    tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
+    for path in still_omitted:
+        assert not (ROOT / path).exists(), f"omitted asset must not exist: {path}"
+        filename = Path(path).name
+        for name in tracked:
+            if name in {"PUBLICATION_ASSET_DECISIONS.md", "tests/test_publication_plan_b.py"}:
+                continue  # Historical ledger and test assertions are intentionally non-resource references.
+            file = ROOT / name
+            if not file.is_file():
+                continue
+            try:
+                content = file.read_text(encoding="utf-8")
+            except UnicodeError:
+                continue
+            assert filename not in content, (path, name)
 
 
 def test_cold_catalog_and_refresh_use_mutable_data(monkeypatch, tmp_path):
@@ -97,7 +133,7 @@ def test_2fa_setup_still_generates_a_server_png():
 
 
 def test_distribution_paths_include_all_notices():
-    for name in ['Pigeon.spec', 'build-windows-portable.ps1', 'build-macos-app.sh', 'Dockerfile']:
+    for name in ['Odysseus.spec', 'build-windows-portable.ps1', 'build-macos-app.sh', 'Dockerfile']:
         text = (ROOT / name).read_text()
         assert 'licenses' in text and 'THIRD_PARTY_PROVENANCE.json' in text and 'ACKNOWLEDGMENTS.md' in text
     ignore = (ROOT / '.dockerignore').read_text()
@@ -106,8 +142,8 @@ def test_distribution_paths_include_all_notices():
     assert manifest.get('icons')
     assert manifest['display'] == 'standalone'
     expected_icons = [
-        {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-        {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+        {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
         {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     ]
     assert manifest['icons'] == expected_icons

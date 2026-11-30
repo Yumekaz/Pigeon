@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
 <title>PIGEON — Login</title>
-<link rel="icon" type="image/png" href="static/icons/icon-32.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4L16 22L6 22Z' fill='%23e06c75'/%3E%3Cpath d='M16 8L16 22L24 22Z' fill='%23e06c75' opacity='0.6'/%3E%3Cpath d='M4 24Q10 20 16 24Q22 28 28 24' stroke='%23e06c75' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="manifest" href="static/manifest.json">
 <link rel="apple-touch-icon" href="static/icons/icon-192.png">
 <script nonce="{{CSP_NONCE}}">
@@ -43,7 +43,6 @@
   var THEME_DEFAULT_INTENSITY = { midnight:0.5, terminal:0.8, organs:0.65 };
   try {
     var t = JSON.parse(localStorage.getItem('odysseus-theme'));
-      if (t && !t.pigeonDesign && !t.font) t.font = 'mono';
     var s = document.documentElement.style;
     if (t && t.colors) {
       var c = t.colors;
@@ -76,9 +75,16 @@
       };
       for (var k in ADV) { if (a[k]) s.setProperty(ADV[k], a[k]); }
     }
-    // Respect saved background preferences; the PIGEON default stays calm.
-    var name = t && t.name ? t.name : 'pigeon';
-    var pattern = (t && t.bgPattern) || THEME_DEFAULT_PATTERN[name] || 'none';
+    // Background effect — pick ONE at random from the main app's 8
+    // patterns each load (matches the old login behavior, but uses the
+    // same effect implementations the main theme system exposes so the
+    // login feels consistent with the rest of the app). Per-theme
+    // bgEffectColor/Intensity defaults still apply so the random
+    // pattern picks up theme-appropriate tinting.
+    var name = (t && t.name) || '';
+    // perlin-flow excluded — too visually intense for a login screen.
+    var PATTERNS = ['dots','synapse','rain','constellations','petals','sparkles','embers'];
+    var pattern = PATTERNS[Math.floor(Math.random() * PATTERNS.length)];
     var effColor = (t && t.bgEffectColor) || THEME_DEFAULT_EFFECT_COLOR[name] || '';
     var effInt = (t && t.bgEffectIntensity !== undefined)
       ? t.bgEffectIntensity
@@ -150,7 +156,7 @@
     font-family: 'Fira Code', monospace;
     font-size: 2rem; font-weight: 600;
     letter-spacing: 0.04em;
-    /* Same gradient as the main app's welcome-screen "PIGEON" title
+    /* Same gradient as the main app's welcome-screen "Odysseus" title
        (the main cascade's #welcome-screen .welcome-name) so the brand
        wordmark is consistent across login + first-launch screens. */
     background: linear-gradient(135deg, var(--brand-color, var(--red)), color-mix(in srgb, var(--brand-color, var(--red)) 60%, var(--fg)));
@@ -265,9 +271,9 @@
     pointer-events: none; user-select: none;
   }
 </style>
-<link rel="stylesheet" href="static/css/pigeon.css?v=pigeon2">
+<link rel="stylesheet" href="static/css/pigeon.css?v=pigeon-phase0b-1">
 </head>
-<body>
+<body class="pigeon-login">
 <main class="card">
   <h1 class="logo">
     <img class="pigeon-login-bird" src="static/branding/pigeon-bird.png" alt=""><span>PIGEON</span>

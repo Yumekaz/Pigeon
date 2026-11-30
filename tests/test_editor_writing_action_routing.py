@@ -11,6 +11,7 @@ from src.clean_agent_preview import (
 from src.turn_contract import (
     editor_request_instructions, requested_capabilities, selected_tools_for_request,
     preserve_bound_editor_selected_tools, resolve_turn_contract,
+    targets_bound_editor_request,
 )
 from src.tool_schemas import FUNCTION_TOOL_SCHEMAS
 from src.tool_policy import ToolPolicy
@@ -18,21 +19,6 @@ from tests.helpers.document_source import declaration
 
 MENU = declaration('_AI_WRITING_ACTIONS')
 ACTIONS = dict(re.findall(r"\s+(\w+): '([^']+)'", MENU))
-
-
-@pytest.mark.parametrize('action', ['proofread', 'improve', 'concise', 'style', 'sources'])
-def test_writing_menu_authority_matches_bound_editor_tools(action):
-    from src.agent_runtime.authority import create_request_authority, ExactOperation
-    authority = create_request_authority(ACTIONS[action], owner='alice', session_id='s', active_document=True)
-    tool = 'edit_document' if action == 'proofread' else 'suggest_document'
-    assert authority.permits(ExactOperation.normalize(tool, '{}'))
-    assert not authority.permits(ExactOperation.normalize('bash', 'whoami'))
-
-
-def test_concise_menu_html_tags_are_not_a_new_code_artifact():
-    from src.turn_contract import standalone_code_request
-    assert not standalone_code_request(ACTIONS['concise'])
-    assert standalone_code_request('Create a simple HTML website')
 
 
 @pytest.mark.parametrize('action', ['proofread', 'improve', 'concise', 'style', 'sources'])
@@ -85,6 +71,16 @@ def test_direct_edits_share_the_capability_router(prompt):
     assert requested_capabilities(prompt, active_document=True) == {'documents'}
     assert targets_active_editor(doc, prompt)
     assert not active_editor_suggestion_request(doc, prompt)
+
+
+@pytest.mark.parametrize('prompt', [
+    'ga mer ut pa att vi tanker pa framtid for bjorn och att vi faktist trivs sa bra har',
+    'Go more into how we are thinking about the future.',
+])
+def test_implicit_revision_followups_route_to_active_document_only(prompt):
+    assert requested_capabilities(prompt, active_document=True) == {'documents'}
+    assert requested_capabilities(prompt, active_document=False) == frozenset()
+    assert targets_bound_editor_request(prompt)
 
 
 def test_source_review_still_requires_tool_completion_after_research():

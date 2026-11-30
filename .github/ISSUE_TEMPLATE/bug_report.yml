@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a reproducible bug in PIGEON.
+description: Report a reproducible bug in Odysseus.
 labels: ["bug"]
 
 body:
@@ -29,7 +29,7 @@ body:
   - type: input
     id: revision
     attributes:
-      label: PIGEON Revision
+      label: Odysseus Revision
       description: |
         From the repository root (on the host when using Docker), run
         `git show -s --abbrev=12 --format='%h (%cs)' HEAD`

@@ -735,7 +735,7 @@
 .cal-year-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:1px; }
 .cal-year-wd { font-size:7px; text-align:center; opacity:0.3; padding:1px 0; }
 .cal-year-cell { font-size:8px; text-align:center; padding:2px 0; min-height:14px; border-radius:2px; transition:transform 0.12s, background 0.12s; }
-.cal-year-day:hover { background:var(--accent, var(--red)); color: var(--accent-foreground, #0D0F14); opacity:1; transform:scale(1.15); font-weight:700; z-index:2; position:relative; }
+.cal-year-day:hover { background:var(--accent, var(--red)); color:#fff; opacity:1; transform:scale(1.15); font-weight:700; z-index:2; position:relative; }
 .cal-year-today { color:var(--accent, var(--red)); font-weight:700; opacity:1; }
 .cal-year-has { opacity:1; background:color-mix(in srgb, var(--accent) 15%, transparent); }
 .cal-year-has.cal-year-today { background:color-mix(in srgb, var(--accent, var(--red)) 25%, transparent); }

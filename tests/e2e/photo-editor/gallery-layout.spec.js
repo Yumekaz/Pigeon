@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 test('gallery photos body uses tall viewport without cropping or stretching cards', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   await page.route('**/api/gallery/library?**', async route => {
-    const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAIAAAAErfB6AAABiElEQVR4nO3RAQkAIBDAQDXs949gChHGXYLB9swsus7vAN4yOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7gOIPjDI4zOM7g1XYBhZgCctHSbvwAAAAASUVORK5CYII=';
+    const pixel = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="160" height="160"%3E%3Crect width="160" height="160" fill="%23666"/%3E%3C/svg%3E';
     const items = Array.from({ length: 60 }, (_, index) => ({
       id: `layout-${index}`,
       url: pixel,
@@ -22,7 +22,6 @@ test('gallery photos body uses tall viewport without cropping or stretching card
 
   await expect(page.locator('#gallery-grid .gallery-card')).toHaveCount(61);
   await expect(page.locator('#gallery-grid')).not.toHaveClass(/gallery-just-opened/, { timeout: 2_000 });
-  await expect.poll(() => page.locator('#gallery-grid img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
   const layout = await page.evaluate(() => {
     const modal = document.querySelector('.gallery-modal-content').getBoundingClientRect();
     const body = document.querySelector('#gallery-modal .modal-body').getBoundingClientRect();

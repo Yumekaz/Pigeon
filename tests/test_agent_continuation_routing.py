@@ -23,6 +23,8 @@ def test_save_followup_does_not_infer_file_from_assistant_or_unrelated_task():
         assert not _workspace_save_followup("try saving", history, "test-workspace")
 
 
+
+
 LIVE_TUI_PROMPT = (
     "Create probe.txt containing exactly ODYSSEUS_BRIDGE_OK, then verify the "
     "file contains exactly that text. Do not change any other file."
@@ -72,3 +74,12 @@ def test_current_release_remains_a_fresh_web_lookup() -> None:
     intent = _classify_agent_request([{"role": "user", "content": prompt}], prompt)
 
     assert "web" in intent["domains"]
+
+
+
+def test_named_save_followup_uses_trusted_persisted_history_without_current_message():
+    from src.turn_contract import requested_capabilities
+    user = {"role": "user", "content": [{"type": "text", "text": "Create proof.txt in the workspace."}]}
+    assert requested_capabilities("try saving", [user], workspace=True) == {"shell_files"}
+    assert requested_capabilities("try saving", [{**user, "metadata": {"trusted": False}}], workspace=True) != {"shell_files"}
+    assert requested_capabilities("try saving", [user], workspace=False) != {"shell_files"}

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import os
+import re
 import time
 
 
@@ -63,13 +64,16 @@ _PASSIVE_EXACT_PATHS = {
     "/api/activity/heartbeat",
     "/api/client-perf",
     "/api/tasks/notifications",
-    "/api/tasks/notification-logs",
     "/api/tasks/runs/recent",
     "/api/research/active",
     "/api/email/urgency-state",
     # UI idle poll sibling of urgency-state; must not pre-empt background tasks.
     "/api/email/unread-state",
 }
+
+# Task history and list refreshes only observe a run. Treating them as
+# foreground work aborts the same scheduled task the UI is watching.
+_PASSIVE_TASK_READ = re.compile(r"/api/tasks(?:/[^/]+/runs)?")
 
 _PASSIVE_PREFIXES = (
     "/api/chat/stream_status",
@@ -94,9 +98,12 @@ async def maybe_stop_background_tasks_for_heartbeat(stop_background) -> bool:
 def should_track_interactive_request(path: str, method: str = "GET") -> bool:
     if not _enabled():
         return False
-    if (method or "").upper() == "OPTIONS":
+    method = (method or "").upper()
+    if method == "OPTIONS":
         return False
     if path in _PASSIVE_EXACT_PATHS:
+        return False
+    if method == "GET" and _PASSIVE_TASK_READ.fullmatch(path):
         return False
     if any(path.startswith(prefix) for prefix in _PASSIVE_PREFIXES):
         return False

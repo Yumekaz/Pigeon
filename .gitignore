@@ -26,8 +26,9 @@ secrets.env.*
 
 # Data — all user data stays local
 data/
-# Local development runtime state
-.*-dev/
+# Per-worktree runtime state written by `odysseus dev` (its own data dir,
+# logs and stop handle) — disposable, and never shared between checkouts.
+.odysseus-dev/
 !services/hwfit/data/
 !services/hwfit/data/hf_models.json
 logs/
@@ -52,6 +53,8 @@ services/data/
 
 # Test capture artifacts (browser session dumps may contain personal content)
 .playwright-mcp/
+test-results/
+playwright-report/
 
 # OS
 .DS_Store
@@ -121,16 +124,7 @@ docs/windows-port/
 compound.config.json
 *.error.log
 _scratch/
-/upstream-source/
+/odysseus/
 
-# Local preview, recoverable source copies, and validation artifacts
-.preview-runtime/
-!static/branding/*.png
-!static/branding/*.webp
-
-# Test outputs and local planning records
-test-results/
-playwright-report/
-.pytest_cache/
-plans/
-specs/
+# Real-application browser validation reports (scripts/run_real_playwright_validation.py)
+/artifacts/

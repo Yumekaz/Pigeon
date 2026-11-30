@@ -28,6 +28,16 @@ def test_tasks_runs_recent_does_not_affect_other_task_paths():
     )
 
 
+def test_tasks_status_reads_do_not_interrupt_execution():
+    ig = _reload_gate()
+
+    assert not ig.should_track_interactive_request("/api/tasks", "GET")
+    assert not ig.should_track_interactive_request("/api/tasks/fixture-id/runs", "GET")
+    assert ig.should_track_interactive_request("/api/tasks/fixture-id/run", "POST")
+    assert ig.should_track_interactive_request("/api/tasks/fixture-id/runs", "DELETE")
+    assert ig.should_track_interactive_request("/api/tasks/fixture-id/stop", "POST")
+
+
 def test_heartbeat_does_not_stop_background_tasks_when_gate_disabled(monkeypatch):
     ig = _reload_gate()
     monkeypatch.setenv("BACKGROUND_TASK_FOREGROUND_GATE", "false")

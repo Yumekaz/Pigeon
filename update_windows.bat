@@ -1,11 +1,11 @@
 @echo off
 setlocal
-title Update PIGEON Docker Deployment
+title Update Odysseus Docker Deployment
 
 pushd "%~dp0" >nul
 
 echo =========================================
-echo Updating PIGEON Docker deployment
+echo Updating Odysseus Docker deployment
 echo =========================================
 echo.
 

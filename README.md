@@ -1,74 +1,121 @@
-<p align="center"><img src="assets/branding/pigeon-bird.png" alt="PIGEON" width="160"></p>
-<h1 align="center">PIGEON</h1>
-<p align="center">A quiet space for ambitious work.</p>
-<p align="center">A self-hosted AI workspace for chat, agents, research, documents, and your daily tools.</p>
-<p align="center"><a href="#getting-started">Getting started</a> Â· <a href="website/setup.md">Setup guide</a> Â· <a href="LICENSE">License</a></p>
+# PIGEON
 
-![PIGEON workspace](assets/branding/pigeon-workspace.png)
+PIGEON is a self-hosted AI workspace built on [Odysseus](https://github.com/odysseus-dev/odysseus).
+This development foundation is pinned to [upstream revision 22f937c](https://github.com/odysseus-dev/odysseus/commit/22f937c529b05c396419ee949dc73a95346ea047).
+It preserves upstream history, the AGPL license, third-party notices, and compatibility identifiers.
+The prior PIGEON source and controlled browser prototype are maintained separately.
 
-## Your workspace, under your control
+On Windows, start from this checkout with [launch-windows.ps1](launch-windows.ps1).
+Set a separate data directory before testing. Local embedding features need a configured ChromaDB service.
+See [acknowledgments](ACKNOWLEDGMENTS.md) and the upstream documentation below.
+The Inter font is distributed under the [SIL Open Font License](licenses/Inter-OFL-1.1.txt).
 
-Bring local models and cloud providers into one place. Work across conversations, research, writing, and personal tools without handing over your workspace.
+---
 
-| Workspace | Capabilities |
-| --- | --- |
-| Chat and agents | Streaming conversations, model selection, tool approvals, MCP, skills, memory, voice, and uploads |
-| Research and writing | Deep research, sources, document editing, version history, personal retrieval, and exports |
-| Models | Side-by-side comparison, blind voting, hardware-aware recommendations, downloads, and serving |
-| Daily tools | Email and contacts, notes, tasks, reminders, calendar, and gallery |
-| Creative tools | Image editing with layers, masks, selections, adjustments, history, and exports |
-| Personalization | PIGEON Midnight, additional themes, custom colors, font choices, density, and keyboard shortcuts |
+<p align="center">
+  <img src="assets/branding/odysseus-wordmark.png" alt="Odysseus" width="238">
+</p>
 
-## Getting started
+<p align="center">
+  A self-hosted AI workspace for chat, agents, research, documents, email, notes, calendar, and local model workflows.
+</p>
 
-```sh
-git clone https://github.com/Yumekaz/Pigeon.git
-cd Pigeon
+<p align="center">
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="website/setup.md">Setup Guide</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="ROADMAP.md">Roadmap</a>
+</p>
+
+<p align="center">
+  <a href="https://repology.org/project/odysseus-ai/versions"><img src="https://repology.org/badge/vertical-allrepos/odysseus-ai.svg" alt="Packaging status"></a>
+</p>
+
+<p align="center">
+  <img src="assets/branding/odysseus-browser.jpg" alt="Odysseus interface">
+</p>
+
+---
+
+## Quick Start
+
+> `dev` is the default branch and gets the newest changes first. Use [`main`](https://github.com/odysseus-dev/odysseus/tree/main) if you want the more curated branch.
+
+```bash
+git clone https://github.com/odysseus-dev/odysseus.git
+cd odysseus
+cp .env.example .env
+docker compose up -d --build
 ```
 
-On Windows, use the native launcher:
+Open `http://localhost:7011` when the containers are healthy. The first admin password is printed in `docker compose logs odysseus`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\launch-windows.ps1
+The compose files pull the official multi-arch image `ghcr.io/odysseus-dev/odysseus` (published by CI on every push to `main` and `dev`) and only build locally if the pull fails — so this also works on hosts without a build toolchain, e.g. as a [Portainer](https://www.portainer.io/) stack.
+
+**Production deployments:** pin the immutable tag instead of `:latest`. `:latest` and bare `:X.Y.Z` tags move on every push to `main`, but `:X.Y.Z-<sha>` (e.g. `1.0.2-7c8070f`) always refers to one specific build:
+
+```bash
+ODYSSEUS_IMAGE=ghcr.io/odysseus-dev/odysseus:1.0.2-7c8070f docker compose up -d
 ```
 
-Install Git and Python 3.11+ first (the clean Windows check used Python 3.12).
-The launcher prepares dependencies and starts the application at
-`http://127.0.0.1:7000` by default. On the first interactive launch, choose your
-admin username and password. For later launches, run the same command from this
-folder and keep its terminal open; Ctrl+C stops the server. The launcher checks
-Python dependencies on every run, so it may contact the package registry again.
+Native installs, GPU notes, Windows/macOS instructions, HTTPS, and configuration live in the [setup guide](website/setup.md).
 
-No frontend build command is needed. Add your cloud provider or local-model
-server in **Settings**. Semantic retrieval needs ChromaDB and embeddings;
-web search needs a configured provider. The native launcher does not start
-those companion services. Email, calendar sync and other integrations have
-their own account/service requirements. Your credentials and data stay local
-and are not included in a clone.
+## Features
 
-For other platforms and deployment options, see the [setup guide](website/setup.md). Container configurations retain compatible internal identifiers; release images are published separately from source changes.
+- **Chat + Agents** — local/API models, tools, MCP, files, shell, skills, and memory.
+- **Cookbook** — hardware-aware model recommendations, downloads, and serving.
+- **Deep Research** — multi-step web research with source reading and report generation.
+- **Compare** — blind side-by-side model testing and synthesis.
+- **Documents** — writing-first editor with AI edits, suggestions, Markdown, HTML, CSV, and syntax highlighting.
+- **Email** — IMAP/SMTP inbox with triage, tags, summaries, reminders, and reply drafts.
+- **Notes, Tasks + Calendar** — reminders, todos, scheduled agent tasks, and CalDAV sync.
+- **Extras** — gallery/image editor, themes, uploads, web search, presets, sessions, and 2FA.
 
-## Development
+## Demo
 
-The frontend uses HTML, CSS, and native JavaScript modules, served by FastAPI. The ordered legacy stylesheets are followed by `static/css/pigeon.css`; themes map shared presentation tokens onto existing preferences.
+A full hover-to-play tour lives on the [Odysseus landing page](https://odysseus-dev.github.io/odysseus/). Its source lives under [`website/`](website/).
 
-```sh
-python -m pip install -r requirements-dev.txt
-npm ci
-npx playwright install chromium
-python -m pytest
-npm run test:photo-editor
-```
+## Contributing
 
-Use an isolated data directory for tests. Windows runs should use UTF-8. See [test guidance](tests/README.md) for fixtures, focused runs, and external-service prerequisites.
-
-See the [codebase hygiene and fresh-clone check](docs/PIGEON_CODEBASE_HYGIENE.md)
-for clean Windows startup evidence and the remaining reliability improvements.
+Help is welcome. The best entry points are fresh-install testing, provider setup bugs, mobile/editor polish, docs, and small focused refactors. See [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Security
 
-Keep `AUTH_ENABLED=true` for any network-accessible deployment. Keep `LOCALHOST_BYPASS=false` outside local development. Bind locally unless you deliberately configure network access. Keep credentials, databases, uploads, and runtime artifacts out of version control. See [SECURITY.md](SECURITY.md).
+Odysseus is a self-hosted workspace with powerful local tools. Keep auth enabled, keep private data out of Git, and do not expose raw model/service ports publicly.
 
-## License and acknowledgments
+- Keep `AUTH_ENABLED=true` for any network-accessible deployment.
+- Keep `LOCALHOST_BYPASS=false` outside local development.
 
-PIGEON is distributed under **AGPL-3.0-or-later**. Required source provenance, upstream acknowledgments, and third-party notices are preserved in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md), [LICENSE](LICENSE), and [licenses/](licenses/).
+Deployment details are in the [setup guide](website/setup.md#security-notes).
+
+## Community & Growth
+
+<p align="center">
+  <a href="https://trendshift.io/repositories/43167">
+      <a href="https://trendshift.io/repositories/43167?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-43167" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/43167/monthly" alt="odysseus-dev%2Fodysseus | Trendshift" width="230"/></a>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://star-history.dera.page/#odysseus-dev/odysseus&type=date&legend=top-left">
+    <picture>
+      <source
+        media="(prefers-color-scheme: dark)"
+        srcset="https://star-history.dera.page/svg?repos=odysseus-dev/odysseus&type=date&theme=dark&legend=top-left"
+      />
+      <source
+        media="(prefers-color-scheme: light)"
+        srcset="https://star-history.dera.page/svg?repos=odysseus-dev/odysseus&type=date&legend=top-left"
+      />
+      <img
+        src="https://star-history.dera.page/svg?repos=odysseus-dev/odysseus&type=date&legend=top-left"
+        alt="Odysseus GitHub star history"
+        width="100%"
+      />
+    </picture>
+  </a>
+</p>
+
+## License
+
+AGPL-3.0-or-later -- see [LICENSE](LICENSE) and [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).

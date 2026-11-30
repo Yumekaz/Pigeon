@@ -18,6 +18,6 @@ def test_new_chat_clears_workspace_and_indicator():
 
 def test_final_policy_blocks_workspace_tools_after_contract_restoration():
     source = (ROOT / "routes/chat_routes.py").read_text(encoding="utf-8")
-    final_guard = source.index('disabled_tools.update(_SFT_DISABLED_WORKSPACE_TOOLS | {"bash"})')
+    final_guard = source.rindex('disabled_tools.update(_SFT_DISABLED_WORKSPACE_TOOLS | {"bash"})')
     assert final_guard > source.rindex("disabled_tools.difference_update(_turn_contract.offered)")
     assert final_guard < source.index("research_blocked_by_policy = bool(", final_guard)

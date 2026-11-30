@@ -23,6 +23,7 @@ from typing import Dict, List, Optional, Tuple
 from bs4 import BeautifulSoup
 
 from src.research_utils import strip_thinking
+from src.report_math import ReportMathExtension
 from urllib.parse import urlparse
 
 import markdown
@@ -47,6 +48,7 @@ for _t in ("td", "th"):
     _REPORT_ALLOWED_ATTRS.setdefault(_t, set()).add("align")
 _REPORT_ALLOWED_ATTRS.setdefault("a", set()).update({"href", "title", "target", "rel"})
 _REPORT_ALLOWED_ATTRS.setdefault("img", set()).update({"src", "alt", "title"})
+_REPORT_ALLOWED_ATTRS.setdefault("span", set()).add("data-display")
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -79,7 +81,7 @@ def _md_to_html(md_text: str) -> str:
     md_text = _autolink_urls(md_text)
     result = markdown.markdown(
         md_text,
-        extensions=["extra", "codehilite", "toc", "tables", "sane_lists", "md_in_html"],
+        extensions=["extra", "codehilite", "toc", "tables", "sane_lists", "md_in_html", ReportMathExtension()],
         extension_configs={
             "codehilite": {"css_class": "code", "guess_lang": False},
             "toc": {"marker": "", "toc_depth": "2-3"},
@@ -339,15 +341,15 @@ _TEMPLATE = """\
 <meta property="og:description" content="{description}">
 <meta property="og:type" content="article">
 {og_image_meta}
-<meta name="theme-color" content="#8D071C" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0D0F14" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#b8543a" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131214" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>O</text></svg>">
 <style>
 *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
 
 :root {{
-  --font-display: 'Inter', system-ui, sans-serif;
-  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Charter', 'Iowan Old Style', Georgia, serif;
+  --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --bg: #fbf9f4;
   --bg-surface: #ffffff;
@@ -357,13 +359,12 @@ _TEMPLATE = """\
   --text: #1a1817;
   --text-dim: #5a5651;
   --text-muted: #8a8580;
-  --accent: #8D071C;
-  --on-accent: #FBE7BA;
-  --accent-light: #FB2835;
-  --accent-bg: rgba(141,7,28,0.06);
+  --accent: #b8543a;
+  --accent-light: #d97a5e;
+  --accent-bg: rgba(184,84,58,0.06);
   --gold: #c9952e;
   --gold-bg: rgba(201,149,46,0.09);
-  --aurora-a: rgba(141,7,28,0.10);
+  --aurora-a: rgba(184,84,58,0.10);
   --aurora-b: rgba(201,149,46,0.08);
   --aurora-c: rgba(64,98,128,0.07);
   --radius: 12px;
@@ -374,12 +375,12 @@ _TEMPLATE = """\
 
 @media (prefers-color-scheme: dark) {{
   :root {{
-    --bg: #0D0F14; --bg-surface: #1F232D; --bg-surface-alt: #24232D;
+    --bg: #131214; --bg-surface: #1c1a1e; --bg-surface-alt: #25232a;
     --border: rgba(255,255,255,0.07); --border-strong: rgba(255,255,255,0.16);
-    --text: #E9E4DF; --text-dim: #BEB7B3; --text-muted: #A9A29E;
-    --on-accent: #0D0F14; --accent: #FDCD61; --accent-light: #FBE7BA; --accent-bg: rgba(253,205,97,0.09);
+    --text: #ece8e2; --text-dim: #a8a39c; --text-muted: #6f6b66;
+    --accent: #e88f73; --accent-light: #f4ad95; --accent-bg: rgba(232,143,115,0.09);
     --gold: #e8c05a; --gold-bg: rgba(232,192,90,0.09);
-    --aurora-a: rgba(253,205,97,0.13);
+    --aurora-a: rgba(232,143,115,0.13);
     --aurora-b: rgba(232,192,90,0.09);
     --aurora-c: rgba(125,180,224,0.10);
     --shadow-sm: 0 1px 3px rgba(0,0,0,0.4); --shadow-md: 0 4px 28px rgba(0,0,0,0.55);
@@ -724,8 +725,8 @@ body::after {{
 .section-image:hover .img-reroll-btn,
 .hero-image:hover .img-hide-btn,
 .hero-image:hover .img-reroll-btn {{ opacity: 1; }}
-.img-hide-btn:hover {{ background: var(--accent); color:var(--on-accent); }}
-.img-reroll-btn:hover {{ background: var(--accent); color:var(--on-accent); }}
+.img-hide-btn:hover {{ background: var(--accent); }}
+.img-reroll-btn:hover {{ background: var(--accent); }}
 .img-hide-btn:active,
 .img-reroll-btn:active {{ transform: scale(0.92); }}
 .img-reroll-btn.spinning svg {{ animation: img-reroll-spin 0.6s linear infinite; }}
@@ -1022,6 +1023,8 @@ body[class^="standard-report-"] .report-section:nth-of-type(even) {{
 .content code {{ font-family: var(--font-mono); font-size: 0.86em; background: var(--bg-surface-alt); padding: 0.15em 0.4em; border-radius: 4px; }}
 .content pre {{ background: var(--bg-surface-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem 1.5rem; overflow-x: auto; margin: 1.25rem 0; font-size: 0.86rem; line-height: 1.6; }}
 .content pre code {{ background: none; padding: 0; }}
+/* Match the chat renderer's handling of wide display equations. */
+.content .katex-display {{ overflow-x: auto; overflow-y: hidden; }}
 .content table {{ width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.9rem; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }}
 .content th {{ text-align: left; padding: 0.7rem 1rem; background: var(--accent-bg); font-weight: 600; border-bottom: 2px solid var(--border-strong); }}
 .content td {{ padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }}
@@ -1221,7 +1224,7 @@ body[class^="standard-report-"] .report-section:nth-of-type(even) {{
 }}
 .research-trace > summary::-webkit-details-marker {{ display: none; }}
 .research-trace > summary::before {{
-  content: '\\25B6';
+  content: '\25B6';
   color: var(--text-muted);
   font-size: 0.65em;
   transition: transform 0.2s;
@@ -1435,6 +1438,12 @@ body[class^="standard-report-"] .report-section:nth-of-type(even) {{
 
 <script>
 (function() {{
+  // Reuse the chat renderer and vendored assets only for reports with math.
+  if (document.querySelector('.ody-math-pending')) {{
+    import('/static/js/markdown.js').then(function(markdown) {{
+      return markdown.renderMath(document);
+    }}).catch(function(err) {{ console.warn('Report math render error:', err); }});
+  }}
   // ESC closes the report tab. window.close() works when the tab was
   // opened via window.open() (which is how the panel launches it). If the
   // browser blocks self-close (rare — e.g. report opened by direct URL),
@@ -1895,7 +1904,7 @@ body.category-comparison {
   --accent-light: #9d76d0;
   --accent-bg: rgba(122,76,184,0.07);
   --aurora-a: rgba(122,76,184,0.11);
-  --aurora-b: rgba(141,7,28,0.05);
+  --aurora-b: rgba(184,84,58,0.05);
   --aurora-c: rgba(64,98,128,0.07);
 }
 body.category-howto {
@@ -1911,7 +1920,7 @@ body.category-landscape {
   --accent-light: #d4a955;
   --accent-bg: rgba(184,138,46,0.08);
   --aurora-a: rgba(184,138,46,0.13);
-  --aurora-b: rgba(141,7,28,0.06);
+  --aurora-b: rgba(184,84,58,0.06);
   --aurora-c: rgba(122,76,184,0.05);
 }
 body.category-visual {
@@ -1934,7 +1943,7 @@ body.category-visual {
     --accent: #b896e8; --accent-light: #d0b8f0;
     --accent-bg: rgba(184,150,232,0.10);
     --aurora-a: rgba(184,150,232,0.13);
-    --aurora-b: rgba(253,205,97,0.06);
+    --aurora-b: rgba(232,143,115,0.06);
     --aurora-c: rgba(125,180,224,0.08);
   }
   body.category-howto {
@@ -1948,7 +1957,7 @@ body.category-visual {
     --accent: #e6c069; --accent-light: #f0d390;
     --accent-bg: rgba(230,192,105,0.10);
     --aurora-a: rgba(230,192,105,0.15);
-    --aurora-b: rgba(253,205,97,0.07);
+    --aurora-b: rgba(232,143,115,0.07);
     --aurora-c: rgba(184,150,232,0.06);
   }
   body.category-visual {
@@ -2821,11 +2830,23 @@ def generate_visual_report(
     spare_images = section_pool[_consumed:]
 
     # Build TOC
+    math_labels = {}
+    if 'ody-math-pending' in report_html:
+        label_soup = BeautifulSoup(report_html, "html.parser")
+        for heading in label_soup.select('h2[id], h3[id]'):
+            if not heading.select_one('.ody-math-pending'):
+                continue
+            for child in list(heading.find_all(True)):
+                if 'ody-math-pending' in child.get('class', []):
+                    child['data-display'] = 'false'
+                else:
+                    child.unwrap()
+            math_labels[heading['id']] = heading.decode_contents()
     toc_lines = []
     for h in headings:
         depth_class = f"depth-{h['level']}"
         toc_lines.append(
-            f'<a href="#{h["slug"]}" class="{depth_class}">{html.escape(h["text"])}</a>'
+            f'<a href="#{h["slug"]}" class="{depth_class}">{math_labels.get(h["slug"], html.escape(h["text"]))}</a>'
         )
     toc_html = "\n      ".join(toc_lines) if toc_lines else ""
 
@@ -2834,8 +2855,11 @@ def generate_visual_report(
         options = []
         for h in headings:
             prefix = "\u2014 " if h["level"] == 3 else ""
+            text = h["text"]
+            if h["slug"] in math_labels:
+                text = BeautifulSoup(math_labels[h["slug"]], "html.parser").get_text()
             options.append(
-                f'<option value="{h["slug"]}">{prefix}{html.escape(h["text"])}</option>'
+                f'<option value="{h["slug"]}">{prefix}{html.escape(text)}</option>'
             )
         mobile_toc_html = (
             '<div class="mobile-section-nav">'

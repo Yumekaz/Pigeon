@@ -204,7 +204,7 @@ Example: "NO — We still lack information about the economic impact."
 """
 
 FINAL_REPORT_PROMPT = """\
-Write a **long, detailed, comprehensive** research report answering this question:
+Write a research report answering this question:
 
 **Question:** {question}
 
@@ -221,7 +221,7 @@ Write a **long, detailed, comprehensive** research report answering this questio
 {navigation_trace}
 
 Requirements:
-- Write at MINIMUM 1500 words — this should be a thorough, magazine-quality article
+- {length_requirement}
 - Use clear ## headings and ### subheadings to organize into logical sections
 - Each section should have multiple detailed paragraphs, not just bullet points
 - Synthesize and analyze the information — explain WHY things matter, draw comparisons, provide context
@@ -236,6 +236,16 @@ Requirements:
 """
 
 
+def _requested_report_word_limit(question: str) -> int | None:
+    """Read a positive, explicit upper word limit, if supplied."""
+    limits = re.findall(
+        r'\b(?:under|at\s+most|up\s+to|no\s+more\s+than|maximum(?:\s+of)?|max)\s+'
+        r'(\d{1,5})\s*words?\b',
+        question, re.I,
+    )
+    return min((int(value) for value in limits if int(value) > 0), default=None)
+
+
 _META_SEARCH_QUERIES = {
     "search",
     "search this",
@@ -248,16 +258,6 @@ _META_SEARCH_QUERIES = {
     "use web",
     "search online",
 }
-
-
-def _requested_report_word_limit(question: str) -> Optional[int]:
-    """Recognize an explicit upper word bound without imposing one by default."""
-    limits = re.findall(
-        r'\b(?:under|at\s+most|up\s+to|no\s+more\s+than|maximum(?:\s+of)?|max)\s+'
-        r'(\d{1,5})\s*words?\b', str(question or ''), re.I,
-    )
-    positive = [int(value) for value in limits if int(value) > 0]
-    return min(positive) if positive else None
 
 
 _PRODUCT_NOUNS = (
@@ -461,6 +461,7 @@ class DeepResearcher:
             prior_urls: URLs already visited (won't be re-fetched).
         """
         self._start_time = time.time()
+        self._budget_rejection = None
         self.fast_fact_mode = (
             self.simple_research_mode and self._looks_like_simple_fact_question(question)
         )
@@ -599,6 +600,8 @@ class DeepResearcher:
                     break
 
         # FINAL REPORT
+        if self._budget_rejection is not None:
+            raise self._budget_rejection
         self._emit(phase="writing", total_sources=len(self.urls_fetched),
                    total_findings=len(findings))
         if not report:
@@ -635,18 +638,27 @@ class DeepResearcher:
     # LLM helper
     # ------------------------------------------------------------------
     async def _llm(self, messages: List[Dict], temperature: float = 0.3,
-                   max_tokens: int = 4096, timeout: int = 60) -> str:
+                   max_tokens: int = 4096, timeout: int = 60,
+                   thinking_mode: Optional[str] = None) -> str:
         """Call the LLM asynchronously and strip thinking tags."""
-        from src.llm_core import llm_call_async
-        response = await llm_call_async(
-            url=self.llm_endpoint,
-            model=self.llm_model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            headers=self.llm_headers,
-            timeout=timeout,
-        )
+        from src.llm_core import _LocalBudgetHTTPException, llm_call_async
+
+        if getattr(self, "_budget_rejection", None) is not None:
+            raise self._budget_rejection
+        try:
+            response = await llm_call_async(
+                url=self.llm_endpoint,
+                model=self.llm_model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                headers=self.llm_headers,
+                timeout=timeout,
+                thinking_mode=thinking_mode,
+            )
+        except _LocalBudgetHTTPException as error:
+            self._budget_rejection = error
+            raise
         return strip_thinking(response)
 
     # ------------------------------------------------------------------
@@ -706,7 +718,7 @@ class DeepResearcher:
         try:
             result = await self._llm(
                 [{"role": "user", "content": prompt}],
-                temperature=0, max_tokens=20, timeout=15,
+                temperature=0, max_tokens=20, timeout=15, thinking_mode="off",
             )
             cat = (result or "").strip().lower()
             # Clean one-word answer first.
@@ -1780,9 +1792,13 @@ class DeepResearcher:
     # ------------------------------------------------------------------
     async def _final_report(self, question: str, report: str) -> str:
         """LLM writes a polished final report, retrying if too short."""
-        word_limit = _requested_report_word_limit(question)
         cat_extra = CATEGORY_PROMPTS.get(self.category or "", "")
+        word_limit = _requested_report_word_limit(question)
         prompt = FINAL_REPORT_PROMPT.format(
+            length_requirement=(
+                f"Write at most {word_limit} words. Keep essential inline evidence citations and use concise sections."
+                if word_limit is not None else "Write at least 1500 words. Develop the evidence and analysis in detail."
+            ),
             question=question,
             report=report,
             source_state=self._source_state_summary(),
@@ -1791,18 +1807,6 @@ class DeepResearcher:
         )
         if cat_extra:
             prompt += "\n\n" + cat_extra
-        if word_limit is not None:
-            # An explicit short deliverable must not inherit the default
-            # magazine-length requirements or trigger a paid expansion pass.
-            prompt = (
-                f"Write a complete research report of at most {word_limit} words. "
-                f"Format: {self.category or 'standard'}. For a fact-check, include "
-                "the verdict, evidence and a brief caveat. Cite observed source "
-                "URLs inline. Answer only from collected evidence; do not invent "
-                "facts or corroboration. Keep the ending complete.\n\n"
-                f"Question: {question}\n\nCollected evidence and analysis:\n{report}\n\n"
-                f"Source state:\n{self._source_state_summary()}"
-            )
 
         try:
             result = await self._llm(
@@ -1812,7 +1816,7 @@ class DeepResearcher:
                 timeout=180,
             )
 
-            # If report is too short, ask the LLM to expand it
+            # A user-requested short report must never trigger the expansion call.
             if word_limit is None and len(result.split()) < 400:
                 logger.info(f"Final report too short ({len(result.split())} words), requesting expansion")
                 self._emit(phase="writing", message="Expanding report...")
@@ -1839,6 +1843,8 @@ class DeepResearcher:
 
             return result
         except Exception as e:
+            if getattr(self, "_budget_rejection", None) is not None:
+                raise self._budget_rejection
             logger.error(f"Final report generation failed: {e}")
             return report  # return the evolving report as-is
 

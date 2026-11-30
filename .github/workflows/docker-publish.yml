@@ -1,14 +1,6 @@
 name: ci / docker publish
 
-# Build the PIGEON image and publish to GHCR.
-#   push to main -> :latest, :X.Y.Z, :X.Y.Z-<sha>  (curated release; main is fast-forwarded at releases;
-#                              :X.Y.Z-<sha> is an immutable, traceable prod pin — APP_VERSION may
-#                              not move between builds, so the bare :X.Y.Z tag alone is mutable)
-#   push to dev  -> :dev,    :X.Y.Z-dev.<sha>      (rolling dev + an immutable, traceable pin)
-# Multi-arch (linux/amd64 + linux/arm64): each arch builds on its own native
-# runner and pushes by digest, then a merge job stitches the digests into one
-# manifest list and applies the tags (faster + cleaner than QEMU emulation).
-# Registry: ghcr.io/<owner>/<repo>.
+# Build and publish a PIGEON container on explicit workflow dispatch.
 
 on:
   workflow_dispatch:
@@ -22,7 +14,6 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   build:
@@ -45,6 +36,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Normalize image name
+        shell: bash
+        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Set up Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e  # v4.3.0
       - name: Log in to GHCR
@@ -58,16 +52,15 @@ jobs:
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
         with:
           context: .
+          pull: true
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
       - name: Export digest
-        env:
-          BUILD_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="$BUILD_DIGEST"
+          digest="${{ steps.build.outputs.digest }}"
           touch "/tmp/digests/${digest#sha256:}"
       - name: Upload digest
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
@@ -88,6 +81,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Normalize image name
+        shell: bash
+        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Read APP_VERSION + short sha
         id: ver
         run: |
@@ -132,19 +128,17 @@ jobs:
           REGISTRY: ${{ env.REGISTRY }}
           IMAGE_NAME: ${{ env.IMAGE_NAME }}
       - name: Inspect
-        env:
-          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
-          RELEASE_SHORT: ${{ steps.ver.outputs.short }}
-          REGISTRY: ${{ env.REGISTRY }}
-          IMAGE_NAME: ${{ env.IMAGE_NAME }}
         run: |
           # main: verify both the mutable :latest and the immutable :X.Y.Z-<sha> prod pin
           #        actually resolved in the registry; dev: verify :dev.
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            refs=("latest" "${RELEASE_VERSION}-${RELEASE_SHORT}")
+            refs=("latest" "${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}")
           else
             refs=("dev")
           fi
           for ref in "${refs[@]}"; do
             docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${ref}"
           done
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}

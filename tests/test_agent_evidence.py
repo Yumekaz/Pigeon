@@ -19,6 +19,13 @@ def test_infers_only_explicit_output_or_edit_paths():
     assert requirements.verifier_required is True
 
 
+def test_email_address_is_not_an_output_artifact():
+    requirements = infer_completion_requirements(
+        "Write a summary and email it to jane.doe@example.com."
+    )
+    assert requirements.required_artifacts == ()
+
+
 def test_known_workspace_inputs_are_not_inferred_as_output_artifacts():
     requirements = infer_completion_requirements(
         "My clues are saved in /tmp_workspace/inputs/clues.md, the required answer "
@@ -934,12 +941,3 @@ def test_exhaustion_and_awaiting_user_are_non_completion_states():
     ledger = EvidenceLedger()
     assert ledger.evaluate(exhausted=True).status == CompletionStatus.EXHAUSTED
     assert ledger.evaluate(awaiting_user=True).status == CompletionStatus.AWAITING_USER
-
-
-def test_model_version_inside_requested_html_text_is_not_an_output_filename():
-    from src.agent_evidence import infer_completion_requirements
-    request = ('In the selected QA workspace, use write_file to create haiku-demo.html: '
-               'standalone HTML with title PIGEON Haiku Demo, h1 Hello PIGEON, '
-               'and paragraph Created by Haiku 5.5. Then use read_file to verify it.')
-    assert infer_completion_requirements(request).required_artifacts == ('haiku-demo.html',)
-    assert infer_completion_requirements('Create file 5.5 in my workspace.').required_artifacts == ('5.5',)

@@ -97,8 +97,8 @@ def playwright_available(node="node", cwd=ROOT):
 
 
 def capture(origin, inventory=None, *, swap_rule=None, variants=None,
-            measurement_delay_ms=0, node="node", cwd=ROOT,
-            timeout=CAPTURE_TIMEOUT_SECONDS):
+            measurement_delay_ms=0, concurrency=None, record_responses=False,
+            node="node", cwd=ROOT, timeout=CAPTURE_TIMEOUT_SECONDS):
     """Drive the browser capture and return ``{"snapshot": ..., "missing": ...}``.
 
     ``swap_rule`` swaps the first two top-level declarations of one selector
@@ -128,21 +128,10 @@ def capture(origin, inventory=None, *, swap_rule=None, variants=None,
         "swapRule": swap_rule,
         "measurementDelayMs": measurement_delay_ms,
     }
-    # Freeze owned HTML inputs before navigation. Large HTTP/1.0 responses
-    # can reset on Windows; fixture pages outside this checkout still use HTTP.
-    documents = {}
-    for page in inventory["pages"]:
-        for url in (page["url"], page.get("stylesheetsFrom")):
-            if not url:
-                continue
-            path = (ROOT / url.split("?", 1)[0].lstrip("/")).resolve()
-            if path.is_relative_to(ROOT.resolve()) and path.is_file():
-                documents[url.split("?", 1)[0]] = path.read_text(encoding="utf-8")
-    job["sourceDocuments"] = documents
-    job["sourceStyles"] = {
-        "/static/css/" + path.name: path.read_text(encoding="utf-8")
-        for path in (ROOT / "static/css").glob("*.css")
-    }
+    if concurrency is not None:
+        job["concurrency"] = concurrency
+    if record_responses:
+        job["recordResponses"] = True
     result = subprocess.run(
         [node, str(CAPTURE_SCRIPT)],
         input=json.dumps(job), cwd=str(cwd),
@@ -205,8 +194,6 @@ def serve_repository(root=ROOT):
     root = Path(root).resolve()
 
     class Handler(http.server.SimpleHTTPRequestHandler):
-        protocol_version = 'HTTP/1.1'
-
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(root), **kwargs)
 
@@ -220,10 +207,9 @@ def serve_repository(root=ROOT):
                 return "text/css"
             return super().guess_type(path)
 
-    class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
-        allow_reuse_address = True
-        daemon_threads = True
-        block_on_close = False
+    class Server(socketserver.ThreadingTCPServer):
+        daemon_threads = allow_reuse_address = True
+        request_queue_size = 128
 
     server = Server(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -262,6 +248,8 @@ def main(argv=None):
                         help="swap the first two top-level declarations of SELECTOR "
                              "before capturing (harness self-test)")
     parser.add_argument("--variants", help="comma-separated variant names to restrict the run to")
+    parser.add_argument("--concurrency", type=int, default=None,
+                        help="number of concurrent browser captures (1-4, default: 2)")
     parser.add_argument("--node", default="node", help="node binary to use")
     args = parser.parse_args(argv)
 
@@ -274,7 +262,8 @@ def main(argv=None):
     if not origin:
         origin, shutdown = serve_repository()
     try:
-        captured = capture(origin, swap_rule=args.swap_rule, variants=variants, node=args.node)
+        captured = capture(origin, swap_rule=args.swap_rule, variants=variants,
+                           concurrency=args.concurrency, node=args.node)
     finally:
         if shutdown:
             shutdown()

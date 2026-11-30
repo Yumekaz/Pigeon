@@ -1,10 +1,14 @@
-/** Adaptive bounds for raw ImageData history snapshots. */
+/** Adaptive bounds for history pixel snapshots. */
 
 export const MAX_HISTORY_ENTRIES = 30;
 export const MAX_HISTORY_BYTES = 192 * 1024 * 1024;
 
 function imageDataBytes(imageData) {
   return Number(imageData?.data?.byteLength || imageData?.data?.length || 0);
+}
+
+function canvasBytes(canvas) {
+  return canvas ? canvas.width * canvas.height * 4 : 0;
 }
 
 function pixelSlots(snapshot) {
@@ -17,11 +21,29 @@ function pixelSlots(snapshot) {
     for (const effect of group.effects || []) add(effect.mask);
   }
   for (const layer of snapshot?.layers || []) {
-    add(layer); add(layer.placed, 'sourceImageData');
+    add(layer); add(layer, 'pixelCanvas'); add(layer.placed, 'sourceImageData');
     for (const mask of layer.masks || []) add(mask);
     for (const effect of layer.effects || []) add(effect.mask);
   }
   return slots;
+}
+
+function samePixels(image, other) {
+  if (image === other) return true;
+  if (!image.data || !other.data) return false;
+  if (image.width !== other.width || image.height !== other.height || image.data.length !== other.data.length) return false;
+  const length = image.data.length;
+  // Compare 4 bytes at a time: the byte-by-byte loop dominated selection
+  // commits on large documents (every layer of the previous snapshot was
+  // re-scanned one byte at a time).
+  if (length % 4 === 0) {
+    const a = new Uint32Array(image.data.buffer, image.data.byteOffset, length >> 2);
+    const b = new Uint32Array(other.data.buffer, other.data.byteOffset, length >> 2);
+    for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  for (let i = 0; i < length; i += 1) if (image.data[i] !== other.data[i]) return false;
+  return true;
 }
 
 export function shareSnapshotPixels(snapshot, previous) {
@@ -29,12 +51,7 @@ export function shareSnapshotPixels(snapshot, previous) {
   const candidates = pixelSlots(previous).map(([object, key]) => object[key]);
   for (const [object, key] of pixelSlots(snapshot)) {
     const image = object[key];
-    const match = candidates.find(other => {
-      if (image === other) return true;
-      if (image.width !== other.width || image.height !== other.height || image.data.length !== other.data.length) return false;
-      for (let i = 0; i < image.data.length; i++) if (image.data[i] !== other.data[i]) return false;
-      return true;
-    });
+    const match = candidates.find(other => samePixels(image, other));
     if (match) object[key] = match;
   }
   return snapshot;
@@ -47,8 +64,12 @@ export function historyByteSize(stack) {
     const slots = pixelSlots(snapshot);
     if (!slots.length) { bytes += snapshotByteSize(snapshot); continue; }
     for (const [object, key] of slots) {
-      const image = object[key], buffer = image.data.buffer || image.data;
-      if (!buffers.has(buffer)) { buffers.add(buffer); bytes += buffer.byteLength || imageDataBytes(image); }
+      const image = object[key];
+      const buffer = image.data?.buffer || image.data || image;
+      if (!buffers.has(buffer)) {
+        buffers.add(buffer);
+        bytes += image.data ? buffer.byteLength || imageDataBytes(image) : canvasBytes(image);
+      }
     }
   }
   return bytes;
@@ -64,7 +85,7 @@ export function snapshotByteSize(snapshot) {
     for (const mask of group.masks || []) bytes += imageDataBytes(mask.imageData);
   }
   for (const layer of snapshot.layers || []) {
-    bytes += imageDataBytes(layer.imageData);
+    bytes += canvasBytes(layer.pixelCanvas) + imageDataBytes(layer.imageData);
     bytes += imageDataBytes(layer.placed?.sourceImageData);
     for (const mask of layer.masks || []) bytes += imageDataBytes(mask.imageData);
   }

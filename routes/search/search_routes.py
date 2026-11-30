@@ -64,9 +64,9 @@ def setup_search_routes(config) -> APIRouter:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{title} - PIGEON Search</title>
+  <title>{title} - Odysseus Search</title>
   <style>
-    :root {{ color-scheme: dark; --bg:#0D0F14; --fg:#E9E4DF; --muted:#BEB7B3; --border:#766F79; --accent:#FB2835; }}
+    :root {{ color-scheme: dark; --bg:#111; --fg:#eee; --muted:#999; --border:#333; --accent:#e05252; }}
     body {{ margin:0; font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--fg); }}
     main {{ max-width:900px; margin:0 auto; padding:22px 18px 40px; }}
     form {{ display:flex; gap:8px; margin:0 0 16px; }}

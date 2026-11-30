@@ -14,16 +14,34 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
     page.on('request', req => { if (/\.(webm|mp4)(?:$|\?)/.test(req.url())) mediaRequests.push(req.url()); });
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(origin + '/website/index.html');
-    // The PIGEON landing page uses current UI captures and preserves feature discovery.
-    assert.equal(await page.locator('.feature').count(), 6);
-    assert((await page.title()).startsWith('PIGEON'));
-    await page.locator('.hero .btn.primary').click();
-    assert(new URL(page.url()).hash === '#start');
-    const images = await page.locator('img').evaluateAll(elements => elements.map(image => image.src));
-    for (const src of images) assert.equal((await page.request.head(src)).status(), 200);
+    // Landing page contains expected preview panels, preview videos, and background video
+    assert.equal(await page.locator('.preview-panel').count(), 8);
+    assert.equal(await page.locator('section#previews video').count(), 7);
+    assert.equal(await page.locator('section#how video.sec-bg').count(), 1);
+    assert.equal(await page.locator('section#how .sec-bg-tint').count(), 1);
+
+    // Expected video source paths exist and return 200
+    const expectedVideos = [
+      'chat.webm',
+      'research.webm',
+      'compare.webm',
+      'document.webm',
+      'notes.webm',
+      'gallery.webm',
+      'theme.webm',
+      'bg.webm',
+    ];
+    const videoSources = await page.locator('video source').evaluateAll(els => els.map(s => s.getAttribute('src')));
+    assert.deepEqual(videoSources.sort(), expectedVideos.slice().sort());
+    for (const src of expectedVideos) {
+      const videoRes = await page.request.get(origin + '/website/' + src);
+      assert.equal(videoRes.status(), 200, `Video source ${src} should return 200`);
+    }
+
+    // Feature and video layout does not overflow at desktop or mobile widths
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      assert(await page.locator('.feature').first().isVisible());
+      assert(await page.locator('.preview-panel').first().isVisible());
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     assert.deepEqual(errors, []);
@@ -35,19 +53,17 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
     for (const icon of manifest.icons) {
       assert(icon.src, 'Manifest icon entry must have src');
       const iconUrl = new URL(icon.src, origin + '/static/manifest.json').href;
-      const iconRes = await page.request.head(iconUrl);
+      const iconRes = await page.request.get(iconUrl);
       assert.equal(iconRes.status(), 200, `Manifest icon ${icon.src} should return 200`);
     }
 
-    await page.waitForFunction(() => [...document.images].every(image => image.complete && image.naturalWidth > 0));
-
     // Apple touch icon references in app HTML point to real files
     for (const filename of ['index.html', 'login.html']) {
-      const html = readFileSync('static/' + filename, 'utf8');
+      const html = await (await page.request.get(origin + '/static/' + filename)).text();
       const match = html.match(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']([^"']+)["']/);
       assert(match, `missing apple-touch-icon in ${filename}`);
       const iconUrl = new URL(match[1], origin + '/').href;
-      const res = await page.request.head(iconUrl);
+      const res = await page.request.get(iconUrl);
       assert.equal(res.status(), 200, `Apple touch icon in ${filename} should return 200`);
     }
 
@@ -55,18 +71,21 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
     await page.route('**/publication-harness', route => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><body><textarea id="doc-editor-textarea"></textarea><select id="doc-language-select"><option value="markdown">Markdown</option><option value="text">Text</option><option value="html">HTML</option></select><div id="theme-grid"></div><select id="theme-font-select"><option value="mono">Fira Code</option><option value="sans">Sans</option></select><select id="theme-density-select"><option value="comfortable">Comfortable</option></select></body>' }));
     await page.route('**/api/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fonts: {}, value: null }) }));
     await page.goto(origin + '/publication-harness');
-    const source = readFileSync('static/js/document.js', 'utf8').replace(/\r\n/g, '\n');
-    const fn = source.match(/\n  async function exportAsPdf\(\) \{(.*?)\n  \}\n/s)[0];
-    const result = await page.evaluate(async ({ origin, fn }) => {
+    const result = await page.evaluate(async origin => {
       const module = await import(origin + '/static/js/markdown.js');
       const markdownModule = module.default || module;
-      const _isRichTextLang = lang => lang === 'html';
-      const _isDocxLang = () => false;
-      const _richTextExportCss = () => 'p { color: black; }';
-      const _getExportBaseName = () => 'Print test';
-      const activeDocId = 'test';
+      const exporter = await import(origin + '/static/js/document/ui/exportDocx.js');
       const errors = [];
-      const uiModule = { showError: message => errors.push(message) };
+      const docs = new Map([['test', { id: 'test', title: 'Print test', language: 'markdown' }]]);
+      exporter.initExportDocx({
+        getActiveDocId: () => 'test',
+        getActiveDoc: () => docs.get('test'),
+        getDocs: () => docs,
+        getTextarea: () => document.getElementById('doc-editor-textarea'),
+        getLanguage: () => document.getElementById('doc-language-select').value,
+        getMarkdownModule: () => markdownModule,
+        getUiModule: () => ({ showError: message => errors.push(message) }),
+      });
       const originalRender = markdownModule.renderMath;
       const prints = [];
       markdownModule.renderMath = async container => {
@@ -77,7 +96,7 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
           frame.contentWindow.dispatchEvent(new Event('afterprint'));
         };
       };
-      const run = eval('(' + fn.trim() + ')');
+      const run = () => exporter.exportAsPdf();
       const textarea = document.getElementById('doc-editor-textarea');
       textarea.value = 'Formula $E = mc^2$ here.';
       await run();
@@ -92,7 +111,7 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
       await run();
       window.print = oldPrint;
       return { prints, errors, unsafe: !!window.unsafe, frameRemaining: !!document.getElementById('doc-browser-print-frame') };
-    }, { origin, fn });
+    }, origin);
     assert.equal(result.prints.length, 3);
     assert(result.prints[0].body.includes('class="katex"'));
     assert(!result.prints[0].body.includes('ody-math-pending'));
@@ -121,8 +140,8 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
       const sans = document.documentElement.style.getPropertyValue('--font-family');
       return { fallback, legacy, selected, saved, custom, sans };
     }, origin);
-    assert(fonts.fallback.includes('Inter'));
-    assert.equal(fonts.legacy, "'Fira Code', monospace");
+    assert.equal(fonts.fallback, "'Fira Code', monospace");
+    assert.equal(fonts.legacy, fonts.fallback);
     assert.equal(fonts.selected, 'mono');
     assert.equal(fonts.saved, 'mono');
     assert.equal(fonts.custom, 'mono');
@@ -138,7 +157,7 @@ const { extractThemeBootstrap } = require('./helpers/theme_bootstrap.cjs');
       eval(code);
       return document.documentElement.style.getPropertyValue('--font-family');
     }, bootstrap);
-    assert.equal(early, fonts.legacy);
+    assert.equal(early, fonts.fallback);
     console.log(JSON.stringify({ website: true, fonts: true, print: true, pwa: true }));
   } finally {
     await browser.close();

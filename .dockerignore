@@ -56,9 +56,3 @@ timetree*.png
 # Include distribution notices despite the general documentation exclusion.
 !ACKNOWLEDGMENTS.md
 !services/hwfit/data/README.md
-.preview-runtime/
-test-results/
-playwright-report/
-
-plans/
-specs/

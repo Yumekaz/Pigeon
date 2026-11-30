@@ -33,4 +33,4 @@ The desktop app uses FastAPI and native JavaScript modules. The [test guide](tes
 
 ## License and attribution
 
-PIGEON is distributed under **AGPL-3.0-or-later** and builds on [Odysseus](https://github.com/odysseus-dev/odysseus) and its contributors’ work. The [foundation record](docs/PIGEON_FOUNDATION.md) lists the pinned upstream revision and PIGEON development checkpoints. See [LICENSE](LICENSE), [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md), and [third-party notices](licenses/). Inter is distributed under the [SIL Open Font License](licenses/Inter-OFL-1.1.txt).
+PIGEON is distributed under **AGPL-3.0-or-later**. The [foundation record](docs/PIGEON_FOUNDATION.md) lists the pinned upstream revision and PIGEON development checkpoints. See [LICENSE](LICENSE), [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md), and [third-party notices](licenses/). Inter is distributed under the [SIL Open Font License](licenses/Inter-OFL-1.1.txt).
